@@ -719,7 +719,7 @@ export async function updateDocenteHoras(docenteId: number, horas: number) {
   await verificarEstablecimientoNoBloqueado();
   return await prisma.docente.update({
     where: { id: docenteId },
-    data: { horasTitular: horas }
+    data: { horasTitular: horas, horasContrato: horas, totalJornada: horas }
   });
 }
 
@@ -1753,6 +1753,8 @@ export async function createOrUpdateDocente(establecimientoId: number, data: { r
         apellidoPaterno: data.apellidoPaterno,
         apellidoMaterno: data.apellidoMaterno,
         horasTitular: data.horasTitular,
+        horasContrato: data.horasTitular,
+        totalJornada: data.horasTitular,
         contrato: data.contrato
       }
     });
@@ -1765,6 +1767,8 @@ export async function createOrUpdateDocente(establecimientoId: number, data: { r
         apellidoPaterno: data.apellidoPaterno,
         apellidoMaterno: data.apellidoMaterno,
         horasTitular: data.horasTitular,
+        horasContrato: data.horasTitular,
+        totalJornada: data.horasTitular,
         contrato: data.contrato
       }
     });

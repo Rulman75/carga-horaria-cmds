@@ -121,7 +121,7 @@ export default function DocentesPage() {
 
   const handleEdit = (doc: any) => {
     setEditingId(doc.id);
-    setEditHoras(doc.horasTitular || 44);
+    setEditHoras(doc.totalJornada || doc.horasTitular || 44);
   };
 
   const handleSave = async (id: number) => {

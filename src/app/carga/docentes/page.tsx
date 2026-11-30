@@ -12,8 +12,14 @@ import {
   getDatosDocentesPage,
   getDatosPostGuardado,
   guardarResolucionCargaDocente,
-  obtenerDocumentoFirmadoDocente
+  obtenerDocumentoFirmadoDocente,
+  updateEstadoSituacionCargaDocente
 } from '../../actions';
+import {
+  abrirVentanaImpresionCertificados,
+  ESTADOS_SITUACION_CARGA,
+  EstadoSituacionCarga
+} from '@/lib/pdfCertificado';
 import * as XLSX from 'xlsx';
 
 export default function DocentesPage() {
@@ -84,6 +90,12 @@ export default function DocentesPage() {
   const [docenteSeleccionado, setDocenteSeleccionado] = useState<any>(null);
 
   const [tablaConversion, setTablaConversion] = useState<any[]>([]);
+  const [estConfig, setEstConfig] = useState<any>(null);
+  const [grados, setGrados] = useState<any[]>([]);
+  const [todasAsignaturas, setTodasAsignaturas] = useState<any[]>([]);
+  const [actividadesNL, setActividadesNL] = useState<any[]>([]);
+  const [actividadesExt, setActividadesExt] = useState<any[]>([]);
+  const [filtroSituacion, setFiltroSituacion] = useState<string>('TODOS');
   const [docenteCargaObs, setDocenteCargaObs] = useState('');
   const [estadoAceptacionUI, setEstadoAceptacionUI] = useState<'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO'>('PENDIENTE');
   const [nombreArchivoExistente, setNombreArchivoExistente] = useState<string | null>(null);
@@ -109,6 +121,11 @@ export default function DocentesPage() {
       setTodasCargas(data.todasCargas);
       setTablaConversion(data.tablaConversion);
       setEstBloqueado(!!data.estConfig?.bloqueado);
+      setEstConfig(data.estConfig || null);
+      setGrados((data as any).grados || []);
+      setTodasAsignaturas((data as any).todasAsignaturas || []);
+      setActividadesNL((data as any).actividadesNL || []);
+      setActividadesExt((data as any).actividadesExt || []);
     });
   }, []);
 
@@ -127,7 +144,7 @@ export default function DocentesPage() {
   const handleSave = async (id: number) => {
     setLoading(true);
     try {
-      await updateDocenteHoras(id, editHoras);
+      await updateDocenteHoras(id, editHoras, establecimientoId);
       setEditingId(null);
       loadDocentes();
     } catch (e) {
@@ -379,6 +396,10 @@ export default function DocentesPage() {
       'HRS TITULAR': d.horasTitular,
       'HRS CONTRATO': d.horasContrato,
       'TOTAL JORNADA': d.totalJornada,
+      'ESTADO CARGA': todasCargas.some(c => c.docenteId === d.id)
+        ? 'CARGA OK'
+        : ESTADOS_SITUACION_CARGA[(d.estadoSituacionCarga || 'CARGA_OK') as EstadoSituacionCarga]?.label ||
+          'SIN CARGA',
       'RESOLUCION CARGA': d.estadoAceptacion || 'PENDIENTE',
       'DOCUMENTO FIRMADO': d.nombreArchivoFirmado ? 'ADJUNTADO' : 'SIN ADJUNTAR'
     }));
@@ -476,11 +497,107 @@ export default function DocentesPage() {
     pctNoLectivas = Math.min(100, (horasNoLectivasAsignadas / maxNoLectivasDecimal) * 100) || 0;
   }
 
+  const obtenerEstadoEfectivoDocente = (d: any): EstadoSituacionCarga => {
+    const tieneCarga = todasCargas.some(c => c.docenteId === d.id);
+    if (tieneCarga) return 'CARGA_OK';
+    const rel =
+      d.establecimientos?.find((r: any) => r.establecimientoId === establecimientoId) ||
+      d.establecimientos?.[0];
+    const est = (d.estadoSituacionCarga || rel?.estadoSituacionCarga || 'CARGA_OK') as EstadoSituacionCarga;
+    return ESTADOS_SITUACION_CARGA[est] ? est : 'CARGA_OK';
+  };
+
+  const handleCambiarEstadoSituacion = async (docId: number, nuevoEstado: EstadoSituacionCarga) => {
+    try {
+      await updateEstadoSituacionCargaDocente(docId, establecimientoId, nuevoEstado);
+      setDocentes(prev =>
+        prev.map(d => {
+          if (d.id !== docId) return d;
+          const nuevosEst = (d.establecimientos || []).map((r: any) =>
+            r.establecimientoId === establecimientoId ? { ...r, estadoSituacionCarga: nuevoEstado } : r
+          );
+          return { ...d, estadoSituacionCarga: nuevoEstado, establecimientos: nuevosEst };
+        })
+      );
+    } catch (err: any) {
+      alert(err?.message || 'Error al actualizar el estado de situación de carga.');
+    }
+  };
+
+  const docentesFiltrados = docentes.filter(d => {
+    const tieneCarga = todasCargas.some(c => c.docenteId === d.id);
+    const estEfectivo = obtenerEstadoEfectivoDocente(d);
+    if (filtroSituacion === 'TODOS') return true;
+    if (filtroSituacion === 'CARGA_OK') return tieneCarga;
+    if (filtroSituacion === 'SIN_CARGA_TODOS') return !tieneCarga;
+    return !tieneCarga && estEfectivo === filtroSituacion;
+  });
+
+  const handleImprimirDocenteIndividual = (doc: any) => {
+    const rel =
+      doc.establecimientos?.find((r: any) => r.establecimientoId === establecimientoId) ||
+      doc.establecimientos?.[0];
+    abrirVentanaImpresionCertificados(
+      [
+        {
+          docente: doc,
+          cargasDocente: todasCargas.filter(c => c.docenteId === doc.id),
+          observacionCarga: rel?.observacionCarga || '',
+          estadoSituacionCarga: obtenerEstadoEfectivoDocente(doc),
+        },
+      ],
+      {
+        estName: estConfig?.esedDescripcion || 'Establecimiento Educativo',
+        directorName: estConfig?.nombreDirector || 'Director(a)',
+        grados,
+        todasAsignaturas,
+        actividadesNL,
+        actividadesExt,
+        tablaConversion,
+      },
+      `Certificado - ${doc.apellidos}`
+    );
+  };
+
+  const handleImprimirMasivoRbd = () => {
+    abrirVentanaImpresionCertificados(
+      docentesFiltrados.map(doc => {
+        const rel =
+          doc.establecimientos?.find((r: any) => r.establecimientoId === establecimientoId) ||
+          doc.establecimientos?.[0];
+        return {
+          docente: doc,
+          cargasDocente: todasCargas.filter(c => c.docenteId === doc.id),
+          observacionCarga: rel?.observacionCarga || '',
+          estadoSituacionCarga: obtenerEstadoEfectivoDocente(doc),
+        };
+      }),
+      {
+        estName: estConfig?.esedDescripcion || 'Establecimiento Educativo',
+        directorName: estConfig?.nombreDirector || 'Director(a)',
+        grados,
+        todasAsignaturas,
+        actividadesNL,
+        actividadesExt,
+        tablaConversion,
+      },
+      `Formularios Carga Horaria - ${estConfig?.esedDescripcion || 'Establecimiento'}`
+    );
+  };
+
   return (
     <div className="flex flex-col gap-6 h-full">
       <div className="flex justify-between items-center flex-wrap gap-2">
         <h1 className="text-2xl font-semibold text-[#016098]">Registro de Docentes</h1>
         <div className="flex gap-2 flex-wrap">
+          <button
+            onClick={handleImprimirMasivoRbd}
+            disabled={docentesFiltrados.length === 0}
+            className="bg-[#016098] hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-50"
+            title="Genera un único PDF con todos los docentes mostrados actualmente en la tabla"
+          >
+            📚 Imprimir Todos los PDF ({docentesFiltrados.length})
+          </button>
           <button
             onClick={exportToExcel}
             className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
@@ -517,10 +634,59 @@ export default function DocentesPage() {
       </div>
 
       <div className="flex-1 bg-white rounded-xl shadow-sm border border-[#e2e8f0] overflow-hidden flex flex-col">
-        <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc]">
+        <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc] flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <p className="text-[#64748b] text-sm">
             Administración de docentes y sus horas. Vista detallada según base de datos corporativa.
           </p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-gray-600 uppercase">Filtrar por Estado Carga:</span>
+            <select
+              value={filtroSituacion}
+              onChange={e => setFiltroSituacion(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-800 bg-white focus:outline-none focus:border-[#016098]"
+            >
+              <option value="TODOS">📋 Todos ({docentes.length})</option>
+              <option value="CARGA_OK">
+                🟢 CARGA OK ({docentes.filter(d => todasCargas.some(c => c.docenteId === d.id)).length})
+              </option>
+              <option value="SIN_CARGA_TODOS">
+                ⚪ Todos Sin Carga ({docentes.filter(d => !todasCargas.some(c => c.docenteId === d.id)).length})
+              </option>
+              <option value="NO_REQUIERE_VACANTE">
+                🚫 NO SE REQUIERE CUBRIR VACANTE (
+                {
+                  docentes.filter(
+                    d =>
+                      !todasCargas.some(c => c.docenteId === d.id) &&
+                      obtenerEstadoEfectivoDocente(d) === 'NO_REQUIERE_VACANTE'
+                  ).length
+                }
+                )
+              </option>
+              <option value="SIN_RENOVACION">
+                📕 SIN RENOVACIÓN (
+                {
+                  docentes.filter(
+                    d =>
+                      !todasCargas.some(c => c.docenteId === d.id) &&
+                      obtenerEstadoEfectivoDocente(d) === 'SIN_RENOVACION'
+                  ).length
+                }
+                )
+              </option>
+              <option value="SITUACION_ESPECIAL">
+                🏥 SITUACIÓN ESPECIAL (
+                {
+                  docentes.filter(
+                    d =>
+                      !todasCargas.some(c => c.docenteId === d.id) &&
+                      obtenerEstadoEfectivoDocente(d) === 'SITUACION_ESPECIAL'
+                  ).length
+                }
+                )
+              </option>
+            </select>
+          </div>
         </div>
 
         <div className="flex-1 overflow-auto custom-scrollbar">
@@ -535,12 +701,15 @@ export default function DocentesPage() {
                 <th className="px-4 py-3 text-center">Hrs Titular</th>
                 <th className="px-4 py-3 text-center">Hrs Contrato</th>
                 <th className="px-4 py-3 text-center">Total Jornada</th>
+                <th className="px-4 py-3 text-center">Estado Carga</th>
                 <th className="px-4 py-3 text-center">Resolución / Firma</th>
                 <th className="px-4 py-3 text-center">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {docentes.map(docente => {
+              {docentesFiltrados.map(docente => {
+                const tieneCarga = todasCargas.some(c => c.docenteId === docente.id);
+                const estadoSituacion = obtenerEstadoEfectivoDocente(docente);
                 const esComodin =
                   docente.rut?.startsWith('NN-') || /^NN\d+$/i.test(docente.apellidoPaterno || '');
                 const relEst =
@@ -594,7 +763,39 @@ export default function DocentesPage() {
                       {docente.totalJornada || '-'}
                     </td>
                     <td className="px-4 py-3 text-center">
+                      {tieneCarga ? (
+                        <span className="px-2.5 py-1 rounded text-xs font-bold border bg-emerald-100 text-emerald-800 border-emerald-300">
+                          🟢 CARGA OK
+                        </span>
+                      ) : (
+                        <select
+                          value={estadoSituacion}
+                          disabled={esModoSoloLectura}
+                          onChange={e =>
+                            handleCambiarEstadoSituacion(docente.id, e.target.value as EstadoSituacionCarga)
+                          }
+                          className={`px-2 py-1 rounded text-xs font-bold border focus:outline-none cursor-pointer ${
+                            ESTADOS_SITUACION_CARGA[estadoSituacion]?.badgeClass ||
+                            'bg-gray-100 text-gray-700 border-gray-300'
+                          }`}
+                        >
+                          <option value="CARGA_OK">⏳ SIN CARGA (PENDIENTE)</option>
+                          <option value="NO_REQUIERE_VACANTE">🚫 NO SE REQUIERE CUBRIR VACANTE</option>
+                          <option value="SIN_RENOVACION">📕 SIN RENOVACIÓN</option>
+                          <option value="SITUACION_ESPECIAL">🏥 SITUACIÓN ESPECIAL</option>
+                        </select>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => handleImprimirDocenteIndividual(docente)}
+                          title="Imprimir / Generar PDF de Carga Horaria o Glosa de Situación"
+                          className="text-xs font-semibold px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition-colors"
+                        >
+                          🖨️ PDF
+                        </button>
+
                         <button
                           onClick={() => handleVerCarga(docente)}
                           title="Haz clic para registrar si el docente Aceptó o Rechazó y adjuntar su formulario firmado"
@@ -650,6 +851,14 @@ export default function DocentesPage() {
                             </button>
                           )
                         )}
+
+                        <button
+                          onClick={() => handleImprimirDocenteIndividual(docente)}
+                          title="Imprimir / Generar PDF de Carga Horaria o Glosa de Situación"
+                          className="text-xs font-semibold px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition-colors"
+                        >
+                          🖨️ PDF
+                        </button>
 
                         <button
                           onClick={() => handleVerCarga(docente)}

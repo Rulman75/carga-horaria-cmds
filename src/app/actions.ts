@@ -589,10 +589,22 @@ export async function getAsignaturasPropiasPorGrado(establecimientoId: number, t
 
 
 export async function getDocentesEstablecimiento(establecimientoId: number) {
-  return await prisma.docente.findMany({ 
+  const docs = await prisma.docente.findMany({
     where: { establecimientos: { some: { establecimientoId } } },
     include: { establecimientos: { where: { establecimientoId } } },
-    orderBy: { apellidos: 'asc' } 
+    orderBy: { apellidos: 'asc' }
+  });
+  return docs.map(d => {
+    const rel = (d as any).establecimientos?.[0];
+    const hEst = rel?.horasContratoEstablecimiento;
+    return {
+      ...d,
+      horasTitular: hEst != null ? hEst : d.horasTitular,
+      horasContrato: hEst != null ? hEst : d.horasContrato,
+      totalJornada: hEst != null ? hEst : d.totalJornada,
+      totalDefinitivo: hEst != null ? hEst : d.totalDefinitivo,
+      estadoSituacionCarga: rel?.estadoSituacionCarga || 'CARGA_OK'
+    };
   });
 }
 
@@ -647,7 +659,7 @@ export async function saveCargasHorarias(docenteId: number, cargas: any[], estab
 
   // Replace all assignments for this teacher
   await prisma.cargaHoraria.deleteMany({
-    where: { docenteId }
+    where: establecimientoId ? { docenteId, planEstablecimiento: { establecimientoId } } : { docenteId }
   });
   
   if (cargas.length > 0) {
@@ -683,7 +695,10 @@ export async function saveCargasHorarias(docenteId: number, cargas: any[], estab
   if (establecimientoId) {
     await prisma.docenteEstablecimiento.update({
       where: { docenteId_establecimientoId: { docenteId, establecimientoId } },
-      data: { observacionCarga: observacionCarga || null }
+      data: {
+        observacionCarga: observacionCarga || null,
+        ...(cargas.length > 0 ? { estadoSituacionCarga: 'CARGA_OK' } : {})
+      }
     });
   }
 }
@@ -715,7 +730,18 @@ export async function loginUsuario(email: string, pass: string) {
 }
 
 
-export async function updateDocenteHoras(docenteId: number, horas: number) {
+export async function updateDocenteHoras(docenteId: number, horas: number, establecimientoId?: number) {
+  await verificarEstablecimientoNoBloqueado(establecimientoId);
+  if (establecimientoId) {
+    await prisma.docenteEstablecimiento.update({
+      where: { docenteId_establecimientoId: { docenteId, establecimientoId } },
+      data: { horasContratoEstablecimiento: horas }
+    });
+    const countEsts = await prisma.docenteEstablecimiento.count({ where: { docenteId } });
+    if (countEsts > 1) {
+      return await prisma.docente.findUnique({ where: { id: docenteId } });
+    }
+  }
   await verificarEstablecimientoNoBloqueado();
   return await prisma.docente.update({
     where: { id: docenteId },
@@ -1082,7 +1108,7 @@ export async function getSchoolAnalytics(establecimientoId: number) {
 
   for (const rel of rels) {
     const doc = rel.docente;
-    const contrato = doc.totalDefinitivo || doc.totalJornada || doc.horasTitular || 0;
+    const contrato = (rel as any).horasContratoEstablecimiento ?? (doc.totalDefinitivo || doc.totalJornada || doc.horasTitular || 0);
     totalHorasContrato += contrato;
 
     const docCargas = cargasByDocente.get(doc.id) || [];
@@ -1404,7 +1430,7 @@ export async function getGlobalAnalytics() {
 
     for (const r of sRels) {
       const contrato =
-        r.docente.totalDefinitivo || r.docente.totalJornada || r.docente.horasTitular || 0;
+        (r as any).horasContratoEstablecimiento ?? (r.docente.totalDefinitivo || r.docente.totalJornada || r.docente.horasTitular || 0);
       estContrato += contrato;
       totalDocentesComuna++;
       totalHorasComuna += contrato;
@@ -2198,14 +2224,18 @@ export async function getDatosSabanaClasica(establecimientoId: number) {
 }
 
 export async function getDatosDocentesPage(establecimientoId: number) {
-  const [docentes, todasCargas, tablaConversion, estConfig] = await Promise.all([
+  const [grados, todasAsignaturas, actividadesNL, actividadesExt, docentes, todasCargas, tablaConversion, estConfig] = await Promise.all([
+    getGradosEstablecimiento(establecimientoId),
+    getTodasAsignaturas(),
+    getActividadesNoLectivas(),
+    getActividadesExtracurriculares(),
     getDocentesEstablecimiento(establecimientoId),
     getCargasEstablecimiento(establecimientoId),
     getTablaConversion(),
     getEstablecimientoConfig(establecimientoId)
   ]);
 
-  return { docentes, todasCargas, tablaConversion, estConfig };
+  return { docentes, todasCargas, tablaConversion, estConfig, grados, todasAsignaturas, actividadesNL, actividadesExt };
 }
 
 export async function guardarResolucionCargaDocente(
@@ -2280,6 +2310,20 @@ export async function guardarResolucionCargaDocente(
     nombreArchivoFirmado: nombreFinal,
     fechaAceptacion: estadoAceptacion === 'PENDIENTE' ? null : new Date()
   };
+}
+
+export async function updateEstadoSituacionCargaDocente(
+  docenteId: number,
+  establecimientoId: number,
+  estadoSituacionCarga: string
+) {
+  await verificarEstablecimientoNoBloqueado(establecimientoId);
+  return await prisma.docenteEstablecimiento.update({
+    where: {
+      docenteId_establecimientoId: { docenteId, establecimientoId }
+    },
+    data: { estadoSituacionCarga }
+  });
 }
 
 export async function obtenerDocumentoFirmadoDocente(

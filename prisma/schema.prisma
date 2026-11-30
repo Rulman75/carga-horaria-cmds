@@ -144,8 +144,10 @@ model DocenteEstablecimiento {
   docente           Docente         @relation(fields: [docenteId], references: [id])
   establecimiento   Establecimiento @relation(fields: [establecimientoId], references: [esedSec])
 
-  observacionCarga     String?
-  estadoAceptacion     String    @default("PENDIENTE") // "PENDIENTE", "ACEPTADO", "RECHAZADO"
+  observacionCarga             String?
+  horasContratoEstablecimiento Float?
+  estadoSituacionCarga         String    @default("CARGA_OK") // "CARGA_OK", "NO_REQUIERE_VACANTE", "SIN_RENOVACION", "SITUACION_ESPECIAL"
+  estadoAceptacion             String    @default("PENDIENTE") // "PENDIENTE", "ACEPTADO", "RECHAZADO"
   fechaAceptacion      DateTime?
   nombreArchivoFirmado String?
 

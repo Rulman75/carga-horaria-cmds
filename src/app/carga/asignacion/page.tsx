@@ -6,6 +6,7 @@ import {
   getDatosInicialesAsignacion,
   getDatosPostGuardado
 } from '../../actions';
+import { abrirVentanaImpresionCertificados } from '@/lib/pdfCertificado';
 
 interface CargaEnUI {
   esCombinado?: boolean;
@@ -429,6 +430,27 @@ Por favor, completa las horas de planificación antes de guardar.`);
     }
     
     const estName = estConfig?.esedDescripcion || 'Establecimiento Educativo';
+    abrirVentanaImpresionCertificados(
+      [
+        {
+          docente: docenteSeleccionadoObj,
+          cargasDocente: cargasVivas,
+          observacionCarga,
+          estadoSituacionCarga: docenteSeleccionadoObj.estadoSituacionCarga,
+        },
+      ],
+      {
+        estName,
+        directorName: estConfig?.nombreDirector || 'Director(a)',
+        grados,
+        todasAsignaturas,
+        actividadesNL,
+        actividadesExt,
+        tablaConversion,
+      },
+      `Certificado - ${docenteSeleccionadoObj.apellidos}`
+    );
+    if (true) return;
     const directorName = estConfig?.nombreDirector || 'Director(a)';
     
     const totalJornadaSema = (horasLectivasAsignadas * 45 / 60) + recreoDecimal + horasNoLectivasAsignadas;
@@ -630,7 +652,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
     </html>
     `;
     
-    const printWindow = window.open('', '', 'width=800,height=900');
+    const printWindow = window.open('', '', 'width=800,height=900') as any;
     if (printWindow) {
       printWindow.document.write(html);
       printWindow.document.close();
@@ -646,7 +668,39 @@ Por favor, completa las horas de planificación antes de guardar.`);
     <div className="flex flex-col gap-6 h-full">
       <div className="flex justify-between items-center">
           <h1 className="text-2xl font-semibold text-[#016098]">Asignación de Carga</h1>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={() =>
+                abrirVentanaImpresionCertificados(
+                  docentes.map(d => ({
+                    docente: d,
+                    cargasDocente:
+                      String(d.id) === String(docenteSeleccionado)
+                        ? cargasVivas
+                        : todasCargas.filter(c => c.docenteId === d.id),
+                    observacionCarga:
+                      String(d.id) === String(docenteSeleccionado)
+                        ? observacionCarga
+                        : d.establecimientos?.[0]?.observacionCarga || '',
+                    estadoSituacionCarga: d.estadoSituacionCarga,
+                  })),
+                  {
+                    estName: estConfig?.esedDescripcion || 'Establecimiento Educativo',
+                    directorName: estConfig?.nombreDirector || 'Director(a)',
+                    grados,
+                    todasAsignaturas,
+                    actividadesNL,
+                    actividadesExt,
+                    tablaConversion,
+                  },
+                  `Formularios Carga Horaria - ${estConfig?.esedDescripcion || 'Establecimiento'}`
+                )
+              }
+              disabled={docentes.length === 0}
+              className="bg-[#016098] hover:bg-blue-800 text-white px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+            >
+              📚 Imprimir Todos los PDF (RBD)
+            </button>
             <button 
               onClick={printCertificado}
               disabled={!docenteSeleccionado}

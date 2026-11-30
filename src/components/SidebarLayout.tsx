@@ -229,6 +229,18 @@ export default function SidebarLayout({
                           Registro de Docentes
                         </Link>
                       </li>
+                      <li>
+                        <Link
+                          href="/carga/docentes-sin-carga"
+                          className={`block px-4 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${
+                            isActive('/carga/docentes-sin-carga')
+                              ? 'bg-[#016098] text-white'
+                              : 'text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#016098]'
+                          }`}
+                        >
+                          Docentes Sin Carga
+                        </Link>
+                      </li>
                     </ul>
                   )}
                 </li>

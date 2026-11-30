@@ -1,41 +1,35 @@
-export type EstadoSituacionCarga =
-  | 'CARGA_OK'
-  | 'NO_REQUIERE_VACANTE'
-  | 'SIN_RENOVACION'
-  | 'SITUACION_ESPECIAL';
+export type EstadoSituacionCarga = 'CON_CARGA' | 'SIN_CARGA' | 'CARGA_OK';
 
 export const ESTADOS_SITUACION_CARGA: Record<
-  EstadoSituacionCarga,
+  string,
   {
-    codigo: EstadoSituacionCarga;
+    codigo: 'CON_CARGA' | 'SIN_CARGA';
+    numero: 1 | 2;
     label: string;
     glosaPdf: string | null;
     badgeClass: string;
   }
 > = {
-  CARGA_OK: {
-    codigo: 'CARGA_OK',
-    label: 'CARGA OK',
+  CON_CARGA: {
+    codigo: 'CON_CARGA',
+    numero: 1,
+    label: '1 - CON CARGA HORARIA',
     glosaPdf: null,
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   },
-  NO_REQUIERE_VACANTE: {
-    codigo: 'NO_REQUIERE_VACANTE',
-    label: 'NO SE REQUIERE CUBRIR VACANTE',
-    glosaPdf: 'Sin asignación en el Plan de Estudio 2027',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+  CARGA_OK: {
+    codigo: 'CON_CARGA',
+    numero: 1,
+    label: '1 - CON CARGA HORARIA',
+    glosaPdf: null,
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   },
-  SIN_RENOVACION: {
-    codigo: 'SIN_RENOVACION',
-    label: 'SIN RENOVACIÓN',
-    glosaPdf: 'No renovación de contrato',
+  SIN_CARGA: {
+    codigo: 'SIN_CARGA',
+    numero: 2,
+    label: '2 - SIN CARGA HORARIA',
+    glosaPdf: 'NO RENOVACIÓN DE CONTRATO AÑO 2027',
     badgeClass: 'bg-rose-100 text-rose-800 border-rose-300',
-  },
-  SITUACION_ESPECIAL: {
-    codigo: 'SITUACION_ESPECIAL',
-    label: 'SITUACIÓN ESPECIAL',
-    glosaPdf: 'Dictamen de Salud',
-    badgeClass: 'bg-purple-100 text-purple-800 border-purple-300',
   },
 };
 
@@ -57,7 +51,7 @@ const formatTime = (cronoDecimal: number) => {
 
 export interface CertificadoDocenteInput {
   docente: any;
-  cargasDocente: any[]; // puede venir de DB (horasAllocadas, asignaturaCod) o de estado UI (horas, codAsignatura, nombre)
+  cargasDocente: any[];
   observacionCarga?: string | null;
   estadoSituacionCarga?: string | null;
 }
@@ -86,7 +80,6 @@ export function generarHtmlHojaDocente(
   const doc = item.docente;
   const cargasRaw = (item.cargasDocente || []).filter((c: any) => !c.eliminada);
 
-  // Normalizar items de carga (soportar tanto formato DB como formato UI de asignacion/page.tsx)
   const cargasVivas = cargasRaw.map((c: any) => {
     const codAsignatura = c.codAsignatura || c.asignaturaCod || null;
     const horas = c.horas !== undefined ? Number(c.horas) : Number(c.horasAllocadas || 0);
@@ -119,34 +112,21 @@ export function generarHtmlHojaDocente(
     };
   });
 
-  // Determinar estado de situación de carga
   const relEst = doc.establecimientos?.[0];
-  const rawEstado = (
-    item.estadoSituacionCarga ||
-    doc.estadoSituacionCarga ||
-    relEst?.estadoSituacionCarga ||
-    'CARGA_OK'
-  ) as EstadoSituacionCarga;
+  const rawEstado = String(
+    item.estadoSituacionCarga || doc.estadoSituacionCarga || relEst?.estadoSituacionCarga || ''
+  );
 
   const tieneCargaReal = cargasVivas.length > 0;
-  const estadoEfectivo: EstadoSituacionCarga = tieneCargaReal
-    ? 'CARGA_OK'
-    : ESTADOS_SITUACION_CARGA[rawEstado]
-    ? rawEstado
-    : 'CARGA_OK';
+  // Si el docente no tiene carga asignada o tiene estado SIN_CARGA / 2, es estado 2 (SIN CARGA HORARIA)
+  const esSinCarga = !tieneCargaReal || rawEstado === 'SIN_CARGA' || rawEstado === '2';
 
-  const infoEstado = ESTADOS_SITUACION_CARGA[estadoEfectivo];
-  const esCasoSinCargaConGlosa = !tieneCargaReal && infoEstado.glosaPdf !== null;
-  const esCasoSinCargaGenerico = !tieneCargaReal && infoEstado.glosaPdf === null;
-
-  // Horas de contrato del docente en este establecimiento
   const totalHorasContrato =
     relEst?.horasContratoEstablecimiento ??
     (doc.totalDefinitivo || doc.totalJornada || doc.horasTitular || 0);
   const horasTitularMostrar =
     relEst?.horasContratoEstablecimiento ?? (doc.horasTitular || totalHorasContrato || 0);
 
-  // Cálculo de horas lectivas considerando cursos combinados
   const lectivas = cargasVivas.filter((c: any) => c.tipoCarga === 'LECTIVA');
   let horasLectivasAsignadas = 0;
   const combinadosCalc: Record<string, number[]> = {};
@@ -186,17 +166,16 @@ export function generarHtmlHojaDocente(
   const observacionTexto =
     item.observacionCarga !== undefined ? item.observacionCarga : relEst?.observacionCarga || '';
 
-  // Renderizado de Sección II y III según tenga carga o glosa especial
   let seccionDosHtml = '';
   let seccionTresHtml = '';
 
-  if (esCasoSinCargaConGlosa || esCasoSinCargaGenerico) {
-    const glosaMostrar = infoEstado.glosaPdf || 'Sin asignación en el Plan de Estudio 2027';
+  if (esSinCarga) {
+    const glosaMostrar = 'NO RENOVACIÓN DE CONTRATO AÑO 2027';
     seccionDosHtml = `
       <div class="section">II. Detalle de Carga Horaria (Año Escolar 2027)</div>
       <div style="border: 2px solid #000; background-color: #f9fafb; padding: 28px 20px; margin: 20px 0 30px 0; text-align: center;">
         <div style="font-size: 13px; text-transform: uppercase; color: #4b5563; font-weight: bold; margin-bottom: 8px;">
-          Resolución / Estado de Asignación 2027
+          Situación Contractual / Carga Horaria
         </div>
         <div style="font-size: 20px; font-weight: bold; color: #000; text-transform: uppercase; letter-spacing: 0.5px;">
           ${glosaMostrar}
@@ -210,7 +189,7 @@ export function generarHtmlHojaDocente(
       }
     `;
 
-    // Sin casillas de Acepto/Rechazo para los casos con glosa especial
+    // Firma del docente y firma del director, sin casillas de aceptar o rechazar
     seccionTresHtml = `
       <p style="font-size: 14px; margin-top: 45px;">En Antofagasta, a ____ de ______________ de 202__.</p>
 
@@ -228,7 +207,6 @@ export function generarHtmlHojaDocente(
       </div>
     `;
   } else {
-    // Renderizado estándar con tablas de carga horaria y Sección III completa
     const normales: any[] = [];
     const combinados: Record<string, any[]> = {};
 

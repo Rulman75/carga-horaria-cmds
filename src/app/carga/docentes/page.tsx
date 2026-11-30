@@ -499,12 +499,7 @@ export default function DocentesPage() {
 
   const obtenerEstadoEfectivoDocente = (d: any): EstadoSituacionCarga => {
     const tieneCarga = todasCargas.some(c => c.docenteId === d.id);
-    if (tieneCarga) return 'CARGA_OK';
-    const rel =
-      d.establecimientos?.find((r: any) => r.establecimientoId === establecimientoId) ||
-      d.establecimientos?.[0];
-    const est = (d.estadoSituacionCarga || rel?.estadoSituacionCarga || 'CARGA_OK') as EstadoSituacionCarga;
-    return ESTADOS_SITUACION_CARGA[est] ? est : 'CARGA_OK';
+    return tieneCarga ? 'CON_CARGA' : 'SIN_CARGA';
   };
 
   const handleCambiarEstadoSituacion = async (docId: number, nuevoEstado: EstadoSituacionCarga) => {
@@ -526,11 +521,10 @@ export default function DocentesPage() {
 
   const docentesFiltrados = docentes.filter(d => {
     const tieneCarga = todasCargas.some(c => c.docenteId === d.id);
-    const estEfectivo = obtenerEstadoEfectivoDocente(d);
     if (filtroSituacion === 'TODOS') return true;
-    if (filtroSituacion === 'CARGA_OK') return tieneCarga;
-    if (filtroSituacion === 'SIN_CARGA_TODOS') return !tieneCarga;
-    return !tieneCarga && estEfectivo === filtroSituacion;
+    if (filtroSituacion === 'CON_CARGA') return tieneCarga;
+    if (filtroSituacion === 'SIN_CARGA') return !tieneCarga;
+    return true;
   });
 
   const handleImprimirDocenteIndividual = (doc: any) => {
@@ -646,44 +640,11 @@ export default function DocentesPage() {
               className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-800 bg-white focus:outline-none focus:border-[#016098]"
             >
               <option value="TODOS">📋 Todos ({docentes.length})</option>
-              <option value="CARGA_OK">
-                🟢 CARGA OK ({docentes.filter(d => todasCargas.some(c => c.docenteId === d.id)).length})
+              <option value="CON_CARGA">
+                🟢 1 - CON CARGA HORARIA ({docentes.filter(d => todasCargas.some(c => c.docenteId === d.id)).length})
               </option>
-              <option value="SIN_CARGA_TODOS">
-                ⚪ Todos Sin Carga ({docentes.filter(d => !todasCargas.some(c => c.docenteId === d.id)).length})
-              </option>
-              <option value="NO_REQUIERE_VACANTE">
-                🚫 NO SE REQUIERE CUBRIR VACANTE (
-                {
-                  docentes.filter(
-                    d =>
-                      !todasCargas.some(c => c.docenteId === d.id) &&
-                      obtenerEstadoEfectivoDocente(d) === 'NO_REQUIERE_VACANTE'
-                  ).length
-                }
-                )
-              </option>
-              <option value="SIN_RENOVACION">
-                📕 SIN RENOVACIÓN (
-                {
-                  docentes.filter(
-                    d =>
-                      !todasCargas.some(c => c.docenteId === d.id) &&
-                      obtenerEstadoEfectivoDocente(d) === 'SIN_RENOVACION'
-                  ).length
-                }
-                )
-              </option>
-              <option value="SITUACION_ESPECIAL">
-                🏥 SITUACIÓN ESPECIAL (
-                {
-                  docentes.filter(
-                    d =>
-                      !todasCargas.some(c => c.docenteId === d.id) &&
-                      obtenerEstadoEfectivoDocente(d) === 'SITUACION_ESPECIAL'
-                  ).length
-                }
-                )
+              <option value="SIN_CARGA">
+                📕 2 - SIN CARGA HORARIA ({docentes.filter(d => !todasCargas.some(c => c.docenteId === d.id)).length})
               </option>
             </select>
           </div>
@@ -765,25 +726,12 @@ export default function DocentesPage() {
                     <td className="px-4 py-3 text-center">
                       {tieneCarga ? (
                         <span className="px-2.5 py-1 rounded text-xs font-bold border bg-emerald-100 text-emerald-800 border-emerald-300">
-                          🟢 CARGA OK
+                          🟢 1 - CON CARGA HORARIA
                         </span>
                       ) : (
-                        <select
-                          value={estadoSituacion}
-                          disabled={esModoSoloLectura}
-                          onChange={e =>
-                            handleCambiarEstadoSituacion(docente.id, e.target.value as EstadoSituacionCarga)
-                          }
-                          className={`px-2 py-1 rounded text-xs font-bold border focus:outline-none cursor-pointer ${
-                            ESTADOS_SITUACION_CARGA[estadoSituacion]?.badgeClass ||
-                            'bg-gray-100 text-gray-700 border-gray-300'
-                          }`}
-                        >
-                          <option value="CARGA_OK">⏳ SIN CARGA (PENDIENTE)</option>
-                          <option value="NO_REQUIERE_VACANTE">🚫 NO SE REQUIERE CUBRIR VACANTE</option>
-                          <option value="SIN_RENOVACION">📕 SIN RENOVACIÓN</option>
-                          <option value="SITUACION_ESPECIAL">🏥 SITUACIÓN ESPECIAL</option>
-                        </select>
+                        <span className="px-2.5 py-1 rounded text-xs font-bold border bg-rose-100 text-rose-800 border-rose-300">
+                          📕 2 - SIN CARGA HORARIA
+                        </span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-center">

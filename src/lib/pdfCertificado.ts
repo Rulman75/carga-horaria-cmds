@@ -124,8 +124,7 @@ export function generarHtmlHojaDocente(
   const totalHorasContrato =
     relEst?.horasContratoEstablecimiento ??
     (doc.totalDefinitivo || doc.totalJornada || doc.horasTitular || 0);
-  const horasTitularMostrar =
-    relEst?.horasContratoEstablecimiento ?? (doc.horasTitular || totalHorasContrato || 0);
+  const horasTitularMostrar = relEst?.horasContratoEstablecimiento ?? doc.horasTitular ?? 0;
 
   const lectivas = cargasVivas.filter((c: any) => c.tipoCarga === 'LECTIVA');
   let horasLectivasAsignadas = 0;

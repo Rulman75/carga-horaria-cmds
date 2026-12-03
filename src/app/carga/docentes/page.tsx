@@ -44,6 +44,7 @@ export default function DocentesPage() {
   const [todasCargas, setTodasCargas] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editHoras, setEditHoras] = useState<number>(0);
+  const [editJornada, setEditJornada] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const [userRol, setUserRol] = useState<string>('');
   const [establecimientoId, setEstablecimientoId] = useState<number>(2);
@@ -138,13 +139,14 @@ export default function DocentesPage() {
 
   const handleEdit = (doc: any) => {
     setEditingId(doc.id);
-    setEditHoras(doc.totalJornada || doc.horasTitular || 44);
+    setEditHoras(doc.horasTitular ?? 0);
+    setEditJornada(doc.totalJornada || doc.horasTitular || 44);
   };
 
   const handleSave = async (id: number) => {
     setLoading(true);
     try {
-      await updateDocenteHoras(id, editHoras, establecimientoId);
+      await updateDocenteHoras(id, editHoras, establecimientoId, editJornada);
       setEditingId(null);
       loadDocentes();
     } catch (e) {
@@ -708,12 +710,13 @@ export default function DocentesPage() {
                       {editingId === docente.id ? (
                         <input
                           type="number"
-                          min="1"
+                          min="0"
                           max="44"
                           value={editHoras}
                           onChange={e => setEditHoras(Number(e.target.value))}
                           className="w-16 px-1 py-1 border rounded text-center focus:outline-none focus:border-blue-500 font-normal"
                           autoFocus
+                          title="Horas Titularidad (0 para Plazo Fijo / Contrata)"
                         />
                       ) : (
                         docente.horasTitular
@@ -721,7 +724,19 @@ export default function DocentesPage() {
                     </td>
                     <td className="px-4 py-3 text-center text-gray-600">{docente.horasContrato || '-'}</td>
                     <td className="px-4 py-3 text-center font-bold text-[#39BABD]">
-                      {docente.totalJornada || '-'}
+                      {editingId === docente.id ? (
+                        <input
+                          type="number"
+                          min="1"
+                          max="44"
+                          value={editJornada}
+                          onChange={e => setEditJornada(Number(e.target.value))}
+                          className="w-16 px-1 py-1 border border-[#39BABD] rounded text-center focus:outline-none focus:border-[#016098] font-bold text-[#016098]"
+                          title="Total Jornada Semanal (define la colación)"
+                        />
+                      ) : (
+                        docente.totalJornada || '-'
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center">
                       {tieneCarga ? (

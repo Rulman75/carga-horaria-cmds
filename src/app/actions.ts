@@ -730,22 +730,32 @@ export async function loginUsuario(email: string, pass: string) {
 }
 
 
-export async function updateDocenteHoras(docenteId: number, horas: number, establecimientoId?: number) {
+export async function updateDocenteHoras(
+  docenteId: number,
+  horasTitular: number,
+  establecimientoId?: number,
+  totalJornada?: number
+) {
   await verificarEstablecimientoNoBloqueado(establecimientoId);
+  const jornadaFinal = totalJornada !== undefined ? totalJornada : horasTitular;
   if (establecimientoId) {
-    await prisma.docenteEstablecimiento.update({
-      where: { docenteId_establecimientoId: { docenteId, establecimientoId } },
-      data: { horasContratoEstablecimiento: horas }
-    });
     const countEsts = await prisma.docenteEstablecimiento.count({ where: { docenteId } });
     if (countEsts > 1) {
+      await prisma.docenteEstablecimiento.update({
+        where: { docenteId_establecimientoId: { docenteId, establecimientoId } },
+        data: { horasContratoEstablecimiento: jornadaFinal }
+      });
       return await prisma.docente.findUnique({ where: { id: docenteId } });
     }
+    await prisma.docenteEstablecimiento.update({
+      where: { docenteId_establecimientoId: { docenteId, establecimientoId } },
+      data: { horasContratoEstablecimiento: null }
+    });
   }
   await verificarEstablecimientoNoBloqueado();
   return await prisma.docente.update({
     where: { id: docenteId },
-    data: { horasTitular: horas, horasContrato: horas, totalJornada: horas }
+    data: { horasTitular, horasContrato: jornadaFinal, totalJornada: jornadaFinal }
   });
 }
 

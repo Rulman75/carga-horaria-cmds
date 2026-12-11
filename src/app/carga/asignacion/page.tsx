@@ -411,7 +411,7 @@ export default function AsignacionCargaPage() {
   const handleGuardar = async () => {
       if (!docenteSeleccionado) return;
       
-      if (horasLectivasAsignadas > 0 && planificacionActual > 0 && planificacionActual + 0.0001 < minPlanificacionDecimal) {
+      if (!modoPie6535 && horasLectivasAsignadas > 0 && planificacionActual > 0 && planificacionActual + 0.0001 < minPlanificacionDecimal) {
         alert(`Error: Por normativa, el total de horas de planificación debe ser al menos el ${pctPlanificacion}% de las horas no lectivas proporcionales a las horas de aula asignadas.
 
 Actualmente el docente tiene ${Number(planificacionActual.toFixed(2))} hrs (${formatCronoDecimal(planificacionActual)}) de planificación.

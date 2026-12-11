@@ -360,6 +360,18 @@ export default function SidebarLayout({
                     </li>
                     <li>
                       <Link
+                        href="/admin/reporte-pie-6535"
+                        className={`block px-4 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${
+                          isActive('/admin/reporte-pie-6535')
+                            ? 'bg-purple-700 text-white'
+                            : 'text-[#64748b] hover:bg-purple-50 hover:text-purple-700'
+                        }`}
+                      >
+                        🟣 Reporte PIE 65/35
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
                         href="/admin/usuarios"
                         className={`block px-4 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${
                           isActive('/admin/usuarios')

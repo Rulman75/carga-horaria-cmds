@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import * as jose from 'jose';
 import { cookies } from 'next/headers';
 import { PrismaClient } from '@prisma/client';
+import { lookupTablaConversionExacta } from '@/lib/conversion6535';
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -2359,6 +2360,130 @@ export async function obtenerDocumentoFirmadoDocente(
       docenteId_establecimientoId: { docenteId, establecimientoId }
     }
   });
+}
+
+export async function getReporteExcedidosPie6535() {
+  const [tablaConversion, cargas] = await Promise.all([
+    getTablaConversion(),
+    prisma.cargaHoraria.findMany({
+      include: {
+        docente: { include: { establecimientos: true } },
+        actividadExtracurricular: true,
+        planEstablecimiento: { include: { establecimiento: true } }
+      }
+    })
+  ]);
+
+  const byDocEst = new Map<string, any>();
+  for (const c of cargas) {
+    const estId = c.planEstablecimiento?.establecimientoId || 0;
+    const key = `${c.docenteId}_${estId}`;
+    if (!byDocEst.has(key)) {
+      byDocEst.set(key, {
+        docente: c.docente,
+        estId,
+        establecimiento: c.planEstablecimiento?.establecimiento,
+        cargas: []
+      });
+    }
+    byDocEst.get(key).cargas.push(c);
+  }
+
+  const filas: any[] = [];
+  for (const entry of byDocEst.values()) {
+    const pieCargas = entry.cargas.filter(
+      (c: any) =>
+        c.tipoCarga === 'EXTRACURRICULAR' &&
+        (c.actividadExtracurricularId === 9 ||
+          (c.actividadExtracurricular?.descripcion || '').toUpperCase() === 'HORAS PIE')
+    );
+    if (pieCargas.length === 0) continue;
+
+    let lectPed = 0;
+    const comb: Record<string, number[]> = {};
+    let anlSinPie6535 = 0;
+    let horasPie6535Guardadas = 0;
+    let otrasExtraCrono = 0;
+
+    for (const c of entry.cargas) {
+      if (c.tipoCarga === 'LECTIVA') {
+        if (c.esCombinado && c.grupoCombinado) {
+          const k = `${c.asignaturaCod || 'GEN'}_${c.grupoCombinado.toUpperCase().trim()}`;
+          if (!comb[k]) comb[k] = [];
+          comb[k].push(c.horasAllocadas);
+        } else {
+          lectPed += c.horasAllocadas;
+        }
+      } else if (c.tipoCarga === 'NO_LECTIVA') {
+        if (c.actividadNoLectivaId === 11) {
+          horasPie6535Guardadas += c.horasAllocadas;
+        } else {
+          anlSinPie6535 += c.horasAllocadas;
+        }
+      } else if (c.tipoCarga === 'EXTRACURRICULAR') {
+        const isPie =
+          c.actividadExtracurricularId === 9 ||
+          (c.actividadExtracurricular?.descripcion || '').toUpperCase() === 'HORAS PIE';
+        if (!isPie) otrasExtraCrono += c.horasAllocadas;
+      }
+    }
+    for (const k in comb) lectPed += Math.max(...comb[k]);
+
+    const horasPieCrono = pieCargas.reduce((s: number, c: any) => s + c.horasAllocadas, 0);
+    const lectCronoAula = (lectPed * 45) / 60;
+    const lectCronoTotal = lectCronoAula + horasPieCrono;
+    const lectPedConPieExacto = (lectCronoTotal * 60) / 45;
+
+    const rel = entry.docente.establecimientos.find((r: any) => r.establecimientoId === entry.estId);
+    const totalJornada =
+      rel?.horasContratoEstablecimiento ??
+      (entry.docente.totalDefinitivo || entry.docente.totalJornada || entry.docente.horasTitular || 0);
+    const horasTitular = rel?.horasContratoEstablecimiento ?? (entry.docente.horasTitular || 0);
+    const colacion = totalJornada >= 30 ? 2 : 1;
+
+    const antesTabla = lookupTablaConversionExacta(tablaConversion, lectPed);
+    const despuesTabla = lookupTablaConversionExacta(tablaConversion, lectPedConPieExacto);
+    const deltaTeoricoPie = Math.max(0, Number((despuesTabla.noLectivasDecimal - antesTabla.noLectivasDecimal).toFixed(2)));
+
+    // Usar las horas 65/35 PIE efectivamente guardadas en la carga actual del docente
+    const totalNoLectActual = anlSinPie6535 + horasPie6535Guardadas;
+    const totalNuevoExacto = lectCronoTotal + despuesTabla.recreoDecimal + totalNoLectActual + otrasExtraCrono + colacion;
+    const totalNuevoRedond = Math.ceil(totalNuevoExacto);
+
+    const excesoSobreJornada = Number(Math.max(0, totalNuevoExacto - totalJornada).toFixed(2));
+    const excesoSobreTitular = horasTitular > 0 ? Number(Math.max(0, totalNuevoExacto - horasTitular).toFixed(2)) : 0;
+
+    filas.push({
+      estId: entry.estId,
+      rbd: entry.establecimiento?.esedCod || '',
+      establecimiento: entry.establecimiento?.esedDescripcion || 'Establecimiento',
+      rut: entry.docente.rut,
+      docente: `${entry.docente.apellidos}, ${entry.docente.nombres}`,
+      contrato: entry.docente.contrato || 'N/A',
+      horasTitular,
+      totalJornada,
+      lectPedAula: Number(lectPed.toFixed(2)),
+      lectCronoAula: Number(lectCronoAula.toFixed(2)),
+      horasPieCrono: Number(horasPieCrono.toFixed(2)),
+      lectCronoTotal: Number(lectCronoTotal.toFixed(2)),
+      lectPedConPieExacto: Number(lectPedConPieExacto.toFixed(2)),
+      recreoNuevo: Number(despuesTabla.recreoDecimal.toFixed(2)),
+      noLectBase: Number(anlSinPie6535.toFixed(2)),
+      horasPie6535: Number(horasPie6535Guardadas.toFixed(2)),
+      deltaTeoricoPie,
+      otrasExtraCrono: Number(otrasExtraCrono.toFixed(2)),
+      colacion,
+      totalNuevoExacto: Number(totalNuevoExacto.toFixed(2)),
+      totalNuevoRedond,
+      excesoSobreJornada,
+      excesoSobreTitular,
+      excedeJornada: totalNuevoExacto > totalJornada + 0.01,
+      excedeTitular: horasTitular > 0 && totalNuevoExacto > horasTitular + 0.01
+    });
+  }
+
+  filas.sort((a, b) => b.excesoSobreJornada - a.excesoSobreJornada || a.establecimiento.localeCompare(b.establecimiento));
+  return filas;
 }
 
 

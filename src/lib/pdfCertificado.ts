@@ -1,3 +1,5 @@
+import { lookupTablaConversionExacta } from './conversion6535';
+
 export type EstadoSituacionCarga = 'CON_CARGA' | 'SIN_CARGA' | 'CARGA_OK';
 
 export const ESTADOS_SITUACION_CARGA: Record<
@@ -64,6 +66,7 @@ export interface ContextoCertificado {
   actividadesNL: any[];
   actividadesExt: any[];
   tablaConversion: any[];
+  modoPie6535?: boolean;
 }
 
 function getGradoNombreHelper(grados: any[], tienCod?: number | null, grteCod?: number | null) {
@@ -144,20 +147,38 @@ export function generarHtmlHojaDocente(
     horasLectivasAsignadas += Math.max(...combinadosCalc[key]);
   }
 
+  const modoPie = !!ctx.modoPie6535;
+  const esCargaHorasPie = (c: any) => {
+    if (!modoPie || c.tipoCarga !== 'EXTRACURRICULAR') return false;
+    const desc = String(c.actividadExtracurricular?.descripcion || c.nombre || '').toUpperCase();
+    return c.actividadExtracurricularId === 9 || desc.startsWith('HORAS PIE');
+  };
+
   const horasNoLectivasAsignadas = cargasVivas
     .filter((c: any) => c.tipoCarga === 'NO_LECTIVA')
+    .reduce((sum: number, c: any) => sum + c.horas, 0);
+  const horasPieCrono = cargasVivas
+    .filter(esCargaHorasPie)
     .reduce((sum: number, c: any) => sum + c.horas, 0);
   const horasExtraAsignadas = cargasVivas
     .filter((c: any) => c.tipoCarga === 'EXTRACURRICULAR')
     .reduce((sum: number, c: any) => sum + c.horas, 0);
+  const lectivasCronoConPie = (horasLectivasAsignadas * 45) / 60 + horasPieCrono;
 
   const colacion = totalHorasContrato >= 30 ? 2 : 1;
-  const currentConversionData = ctx.tablaConversion.find(
-    (t: any) => t.lectivasPedagogicas === Math.round(horasLectivasAsignadas)
-  );
-  const recreoDecimal = currentConversionData
-    ? parseCronoToDecimal(currentConversionData.recreoCronologicas)
-    : 0;
+  let recreoDecimal = 0;
+  if (modoPie) {
+    const lectivasPedConPieExacto = horasLectivasAsignadas + (horasPieCrono * 60) / 45;
+    const convConPie = lookupTablaConversionExacta(ctx.tablaConversion, lectivasPedConPieExacto);
+    recreoDecimal = convConPie.recreoDecimal;
+  } else {
+    const currentConversionData = ctx.tablaConversion.find(
+      (t: any) => t.lectivasPedagogicas === Math.round(horasLectivasAsignadas)
+    );
+    recreoDecimal = currentConversionData
+      ? parseCronoToDecimal(currentConversionData.recreoCronologicas)
+      : 0;
+  }
 
   const totalJornadaSema = (horasLectivasAsignadas * 45) / 60 + recreoDecimal + horasNoLectivasAsignadas;
   const asigTotal = tieneCargaReal ? totalJornadaSema + horasExtraAsignadas + colacion : 0;
@@ -277,7 +298,7 @@ export function generarHtmlHojaDocente(
       .join('');
 
     const rowsExtraHtml = cargasVivas
-      .filter((c: any) => c.tipoCarga === 'EXTRACURRICULAR')
+      .filter((c: any) => c.tipoCarga === 'EXTRACURRICULAR' && !esCargaHorasPie(c))
       .map(
         (c: any) =>
           '<tr><td>HORAS CRONOLÓGICAS ' +
@@ -304,9 +325,21 @@ export function generarHtmlHojaDocente(
           <td colspan="2" style="text-align: right;">HORAS PEDAGÓGICAS (LECTIVAS / AULA)</td>
           <td class="center">${Math.round(horasLectivasAsignadas)}</td>
         </tr>
+        ${
+          horasPieCrono > 0
+            ? `<tr style="background-color: #f3f4f6; font-weight: bold;">
+                <td colspan="2" style="text-align: right;">HORAS CRONOLÓGICAS (LECTIVAS / AULA)</td>
+                <td class="center">${formatTime((horasLectivasAsignadas * 45) / 60)}</td>
+              </tr>
+              <tr style="background-color: #f3f4f6; font-weight: bold;">
+                <td colspan="2" style="text-align: right;">HORAS CRONOLÓGICAS PIE</td>
+                <td class="center">${formatTime(horasPieCrono)}</td>
+              </tr>`
+            : ''
+        }
         <tr style="background-color: #f3f4f6; font-weight: bold;">
           <td colspan="2" style="text-align: right;">HORAS CRONOLÓGICAS LECTIVAS</td>
-          <td class="center">${formatTime((horasLectivasAsignadas * 45) / 60)}</td>
+          <td class="center">${formatTime(lectivasCronoConPie)}</td>
         </tr>
       </table>
 
@@ -323,7 +356,7 @@ export function generarHtmlHojaDocente(
         <tr><th colspan="2" class="center">CÁLCULO HORAS CRONOLÓGICAS CONTRATO</th></tr>
         <tr>
           <td>HORAS CRONOLÓGICAS LECTIVAS</td>
-          <td class="center" width="30%">${formatTime((horasLectivasAsignadas * 45) / 60)}</td>
+          <td class="center" width="30%">${formatTime(lectivasCronoConPie)}</td>
         </tr>
         ${rowsExtraHtml}
         <tr>

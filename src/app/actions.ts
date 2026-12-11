@@ -635,10 +635,11 @@ export async function getGradosEstablecimiento(establecimientoId: number) {
 }
 
 
-export async function getCargasEstablecimiento(establecimientoId: number) {
+export async function getCargasEstablecimiento(establecimientoId: number, incluirPie6535: boolean = false) {
   return await prisma.cargaHoraria.findMany({
     where: {
-      planEstablecimiento: { establecimientoId }
+      planEstablecimiento: { establecimientoId },
+      ...(incluirPie6535 ? {} : { OR: [{ actividadNoLectivaId: null }, { actividadNoLectivaId: { not: 11 } }] })
     },
     include: {
       asignatura: true,
@@ -649,7 +650,7 @@ export async function getCargasEstablecimiento(establecimientoId: number) {
   });
 }
 
-export async function saveCargasHorarias(docenteId: number, cargas: any[], establecimientoId?: number, observacionCarga?: string) {
+export async function saveCargasHorarias(docenteId: number, cargas: any[], establecimientoId?: number, observacionCarga?: string, incluirPie6535: boolean = false) {
   await verificarEstablecimientoNoBloqueado(establecimientoId);
   let fallbackPlanId: number | null = null;
   if (establecimientoId) {
@@ -657,9 +658,13 @@ export async function saveCargasHorarias(docenteId: number, cargas: any[], estab
     if (firstPlan) fallbackPlanId = firstPlan.id;
   }
 
-  // Replace all assignments for this teacher
+  // Replace all assignments for this teacher in this establishment (preserving Horas 65/35 PIE when not in PIE 65/35 mode)
   await prisma.cargaHoraria.deleteMany({
-    where: establecimientoId ? { docenteId, planEstablecimiento: { establecimientoId } } : { docenteId }
+    where: {
+      docenteId,
+      ...(establecimientoId ? { planEstablecimiento: { establecimientoId } } : {}),
+      ...(incluirPie6535 ? {} : { OR: [{ actividadNoLectivaId: null }, { actividadNoLectivaId: { not: 11 } }] })
+    }
   });
   
   if (cargas.length > 0) {
@@ -1015,7 +1020,10 @@ export async function getSchoolAnalytics(establecimientoId: number) {
       include: { docente: true }
     }),
     prisma.cargaHoraria.findMany({
-      where: { planEstablecimiento: { establecimientoId } },
+      where: {
+        planEstablecimiento: { establecimientoId },
+        OR: [{ actividadNoLectivaId: null }, { actividadNoLectivaId: { not: 11 } }]
+      },
       include: { asignatura: true, actividadExtracurricular: true }
     }),
     prisma.planEstablecimientoDet.findMany({
@@ -1338,6 +1346,7 @@ export async function getGlobalAnalytics() {
     getEstablecimientos(),
     prisma.docenteEstablecimiento.findMany({ include: { docente: true } }),
     prisma.cargaHoraria.findMany({
+      where: { OR: [{ actividadNoLectivaId: null }, { actividadNoLectivaId: { not: 11 } }] },
       include: { planEstablecimiento: { select: { establecimientoId: true } } }
     })
   ]);
@@ -1851,11 +1860,12 @@ export async function deleteDocente(docenteId: number, establecimientoId: number
   return { success: true };
 }
 
-export async function getCargaDocenteUnico(docenteId: number, establecimientoId: number) {
+export async function getCargaDocenteUnico(docenteId: number, establecimientoId: number, incluirPie6535: boolean = false) {
   return await prisma.cargaHoraria.findMany({
     where: {
       docenteId,
-      planEstablecimiento: { establecimientoId }
+      planEstablecimiento: { establecimientoId },
+      ...(incluirPie6535 ? {} : { OR: [{ actividadNoLectivaId: null }, { actividadNoLectivaId: { not: 11 } }] })
     },
     include: {
       asignatura: true,
@@ -2156,12 +2166,12 @@ export async function convertirDocenteEnVacante(
   return nuevoComodin;
 }
 
-export async function getDatosInicialesAsignacion(establecimientoId: number) {
+export async function getDatosInicialesAsignacion(establecimientoId: number, incluirPie6535: boolean = false) {
   const [
     docentes,
     grados,
     todasCargas,
-    actividadesNL,
+    actividadesNLRaw,
     actividadesExt,
     tablaConversion,
     configGlobal,
@@ -2171,7 +2181,7 @@ export async function getDatosInicialesAsignacion(establecimientoId: number) {
   ] = await Promise.all([
     getDocentesEstablecimiento(establecimientoId),
     getGradosEstablecimiento(establecimientoId),
-    getCargasEstablecimiento(establecimientoId),
+    getCargasEstablecimiento(establecimientoId, incluirPie6535),
     getActividadesNoLectivas(),
     getActividadesExtracurriculares(),
     getTablaConversion(),
@@ -2181,6 +2191,8 @@ export async function getDatosInicialesAsignacion(establecimientoId: number) {
     getTodosDetallesPlanEstablecimiento(establecimientoId)
   ]);
 
+  const actividadesNL = incluirPie6535 ? actividadesNLRaw : actividadesNLRaw.filter((a: any) => a.id !== 11);
+
   return {
     docentes,
     grados,
@@ -2195,32 +2207,33 @@ export async function getDatosInicialesAsignacion(establecimientoId: number) {
   };
 }
 
-export async function getDatosPostGuardado(establecimientoId: number) {
+export async function getDatosPostGuardado(establecimientoId: number, incluirPie6535: boolean = false) {
   const [todasCargas, docentes] = await Promise.all([
-    getCargasEstablecimiento(establecimientoId),
+    getCargasEstablecimiento(establecimientoId, incluirPie6535),
     getDocentesEstablecimiento(establecimientoId)
   ]);
   return { todasCargas, docentes };
 }
 
-export async function getDatosSabanaClasica(establecimientoId: number) {
+export async function getDatosSabanaClasica(establecimientoId: number, incluirPie6535: boolean = false) {
   const [
     docentes,
     cargas,
     grados,
     tablaConversion,
-    catAnl,
+    catAnlRaw,
     catExt,
     config
   ] = await Promise.all([
     getDocentesEstablecimiento(establecimientoId),
-    getCargasEstablecimiento(establecimientoId),
+    getCargasEstablecimiento(establecimientoId, incluirPie6535),
     getGradosEstablecimiento(establecimientoId),
     getTablaConversion(),
     getActividadesNoLectivas(),
     getActividadesExtracurriculares(),
     getConfiguracionGlobal()
   ]);
+  const catAnl = incluirPie6535 ? catAnlRaw : catAnlRaw.filter((a: any) => a.id !== 11);
 
   return {
     docentes,
@@ -2233,17 +2246,18 @@ export async function getDatosSabanaClasica(establecimientoId: number) {
   };
 }
 
-export async function getDatosDocentesPage(establecimientoId: number) {
-  const [grados, todasAsignaturas, actividadesNL, actividadesExt, docentes, todasCargas, tablaConversion, estConfig] = await Promise.all([
+export async function getDatosDocentesPage(establecimientoId: number, incluirPie6535: boolean = false) {
+  const [grados, todasAsignaturas, actividadesNLRaw, actividadesExt, docentes, todasCargas, tablaConversion, estConfig] = await Promise.all([
     getGradosEstablecimiento(establecimientoId),
     getTodasAsignaturas(),
     getActividadesNoLectivas(),
     getActividadesExtracurriculares(),
     getDocentesEstablecimiento(establecimientoId),
-    getCargasEstablecimiento(establecimientoId),
+    getCargasEstablecimiento(establecimientoId, incluirPie6535),
     getTablaConversion(),
     getEstablecimientoConfig(establecimientoId)
   ]);
+  const actividadesNL = incluirPie6535 ? actividadesNLRaw : actividadesNLRaw.filter((a: any) => a.id !== 11);
 
   return { docentes, todasCargas, tablaConversion, estConfig, grados, todasAsignaturas, actividadesNL, actividadesExt };
 }

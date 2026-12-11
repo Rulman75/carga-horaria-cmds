@@ -7,6 +7,8 @@ import {
   getDatosPostGuardado
 } from '../../actions';
 import { abrirVentanaImpresionCertificados } from '@/lib/pdfCertificado';
+import { esCargaHorasPie, lookupTablaConversionExacta } from '@/lib/conversion6535';
+import { getModoPie6535 } from '@/lib/modoPie6535';
 
 interface CargaEnUI {
   esCombinado?: boolean;
@@ -73,6 +75,7 @@ export default function AsignacionCargaPage() {
   const [cargas, setCargas] = useState<CargaEnUI[]>([]);
   const [saving, setSaving] = useState(false);
   const [userRol, setUserRol] = useState<string>('');
+  const [modoPie6535, setModoPie6535State] = useState<boolean>(false);
   const esModoSoloLectura = userRol !== 'ADMIN' && !!estConfig?.bloqueado;
 
   useEffect(() => {
@@ -85,7 +88,9 @@ export default function AsignacionCargaPage() {
       } catch (e) {}
     }
     setEstablecimientoId(estId);
-    getDatosInicialesAsignacion(estId).then((data) => {
+    const modoPie = getModoPie6535();
+    setModoPie6535State(modoPie);
+    getDatosInicialesAsignacion(estId, modoPie).then((data) => {
       setDocentes(data.docentes);
       setGrados(data.grados);
       setTodasCargas(data.todasCargas);
@@ -101,7 +106,7 @@ export default function AsignacionCargaPage() {
 
   const loadTodasCargas = () => {
     if (ESTABLECIMIENTO_ID) {
-      getDatosPostGuardado(ESTABLECIMIENTO_ID).then((data) => {
+      getDatosPostGuardado(ESTABLECIMIENTO_ID, getModoPie6535()).then((data) => {
         setTodasCargas(data.todasCargas);
         setDocentes(data.docentes);
       });
@@ -215,13 +220,19 @@ export default function AsignacionCargaPage() {
   const maxNoLectivasDecimal = conversionData ? parseCronoToDecimal(conversionData.noLectivasCronologicas) : (baseAsignable * 0.35);
   const maxNoLectivasStr = conversionData ? conversionData.noLectivasCronologicas : `${Math.floor(baseAsignable*0.35)}:00`;
 
-  const currentConversionData = tablaConversion.find((t: any) => t.lectivasPedagogicas === Math.round(horasLectivasAsignadas));
-  const recreoDecimal = currentConversionData ? parseCronoToDecimal(currentConversionData.recreoCronologicas) : 0;
+  const horasPieCrono = modoPie6535 ? cargasVivas.filter(esCargaHorasPie).reduce((sum, c) => sum + c.horas, 0) : 0;
+  const lectivasPedConPieExacto = horasLectivasAsignadas + (horasPieCrono * 60) / 45;
+  const convSoloAula = lookupTablaConversionExacta(tablaConversion, horasLectivasAsignadas);
+  const convConPie = lookupTablaConversionExacta(tablaConversion, lectivasPedConPieExacto);
+  const deltaNoLectPie = Math.max(0, Number((convConPie.noLectivasDecimal - convSoloAula.noLectivasDecimal).toFixed(2)));
+  const currentConversionData = { recreoCronologicas: '', noLectivasCronologicas: convConPie.noLectivasStr };
+  const recreoDecimal = convConPie.recreoDecimal;
+  const _recreoDecimalOld = 0;
   
-  const maxNoLectivasPropDecimal = currentConversionData ? parseCronoToDecimal(currentConversionData.noLectivasCronologicas) : 0;
+  const maxNoLectivasPropDecimal = convConPie.noLectivasDecimal;
   const maxNoLectivasPropStr = currentConversionData ? currentConversionData.noLectivasCronologicas : '0:00';
   
-  const pctLectivas = Math.min(100, (horasLectivasAsignadas / (maxLectivasPedagogicas || 1)) * 100) || 0;
+  const pctLectivas = Math.min(100, (lectivasPedConPieExacto / (maxLectivasPedagogicas || 1)) * 100) || 0;
   const pctNoLectivas = Math.min(100, (horasNoLectivasAsignadas / (maxNoLectivasDecimal || 1)) * 100) || 0;
 
   // Planificacin rule
@@ -413,7 +424,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
       setSaving(true);
     try {
       const payloads = cargas.filter(c => !c.eliminada);
-      await saveCargasHorarias(Number(docenteSeleccionado), payloads, ESTABLECIMIENTO_ID || undefined, observacionCarga);
+      await saveCargasHorarias(Number(docenteSeleccionado), payloads, ESTABLECIMIENTO_ID || undefined, observacionCarga, modoPie6535);
       alert('Carga guardada correctamente');
       loadTodasCargas();
     } catch (e) {
@@ -447,6 +458,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
         actividadesNL,
         actividadesExt,
         tablaConversion,
+        modoPie6535,
       },
       `Certificado - ${docenteSeleccionadoObj.apellidos}`
     );
@@ -692,6 +704,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
                     actividadesNL,
                     actividadesExt,
                     tablaConversion,
+                    modoPie6535,
                   },
                   `Formularios Carga Horaria - ${estConfig?.esedDescripcion || 'Establecimiento'}`
                 )
@@ -751,11 +764,11 @@ Por favor, completa las horas de planificación antes de guardar.`);
               <div className="flex-1 md:border-l md:pl-6 border-gray-200 flex flex-col justify-center gap-3">
                 <div>
                   <div className="flex justify-between text-xs mb-1">
-                    <span className="font-medium text-[#39BABD]">Aula + JEC (Máx: {maxLectivasPedagogicas} ped)</span>
-                    <span className={`font-bold ${horasLectivasAsignadas > maxLectivasPedagogicas ? 'text-red-500' : 'text-[#64748b]'}`}>{Math.round(horasLectivasAsignadas)} / {Math.round(maxLectivasPedagogicas)}</span>
+                    <span className="font-medium text-[#39BABD]">{horasPieCrono > 0 ? `Aula + JEC + PIE (Máx: ${maxLectivasPedagogicas} ped)` : `Aula + JEC (Máx: ${maxLectivasPedagogicas} ped)`}</span>
+                    <span className={`font-bold ${lectivasPedConPieExacto > maxLectivasPedagogicas ? 'text-red-500' : 'text-[#64748b]'}`}>{horasPieCrono > 0 ? Number(lectivasPedConPieExacto.toFixed(2)) : Math.round(horasLectivasAsignadas)} / {Math.round(maxLectivasPedagogicas)}</span>
                   </div>
                   <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                    <div className={`h-1.5 rounded-full transition-all duration-500 ${horasLectivasAsignadas > maxLectivasPedagogicas ? 'bg-red-500' : 'bg-[#39BABD]'}`} style={{ width: `${Math.min(100, pctLectivas)}%` }}></div>
+                    <div className={`h-1.5 rounded-full transition-all duration-500 ${lectivasPedConPieExacto > maxLectivasPedagogicas ? 'bg-red-500' : 'bg-[#39BABD]'}`} style={{ width: `${Math.min(100, pctLectivas)}%` }}></div>
                   </div>
                 </div>
                 
@@ -787,10 +800,10 @@ Por favor, completa las horas de planificación antes de guardar.`);
                   </div>
                   
                   <div className="bg-[#f8fafc] border border-gray-200 rounded text-[9px] text-gray-600 flex-1 w-full flex flex-col">
-                    <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HA:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasLectivasAsignadas * 45 / 60)}</span></div>
+                    <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HA{horasPieCrono > 0 ? ' (+PIE)' : ''}:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal((horasLectivasAsignadas * 45 / 60) + horasPieCrono)}</span></div>
                     <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>Recreo:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(recreoDecimal)}</span></div>
                     {horasNoLectivasAsignadas > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HNL:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasNoLectivasAsignadas)}</span></div>}
-                    {horasExtraAsignadas > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HE:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasExtraAsignadas)}</span></div>}
+                    {(horasExtraAsignadas - horasPieCrono) > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HE:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasExtraAsignadas - horasPieCrono)}</span></div>}
                     {colacion > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>Colación:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(colacion)}</span></div>}
                     <div className="flex justify-between p-1.5 px-2 bg-gray-50 text-[#016098] font-bold rounded-b">
                       <span>TOTAL EXACTO:</span>
@@ -1127,6 +1140,8 @@ Por favor, completa las horas de planificación antes de guardar.`);
                         const anlInfo = actividadesNL.find(a => a.id.toString() === val);
                         if (anlInfo?.esPlanificacion && minPlanificacionDecimal > planificacionActual) {
                           setHorasManual(Number((minPlanificacionDecimal - planificacionActual).toFixed(2)));
+                        } else if (anlInfo?.descripcion?.toUpperCase().includes('65/35 PIE') && deltaNoLectPie > 0) {
+                          setHorasManual(deltaNoLectPie);
                         }
                       }}
                     >
@@ -1164,6 +1179,15 @@ Por favor, completa las horas de planificación antes de guardar.`);
                     {actividadesNL.find(a => a.id.toString() === anlSeleccionada)?.esPlanificacion && horasLectivasAsignadas > 0 && (
                       <p className="text-xs text-[#016098] font-semibold mt-1">
                         Mínimo requerido ({pctPlanificacion}% de {maxNoLectivasPropStr.replace(':', ' H ')} MIN): {minPlanificacionDecimal} hrs ({formatCronoDecimal(minPlanificacionDecimal)})
+                      </p>
+                    )}
+                    {actividadesNL.find(a => a.id.toString() === anlSeleccionada)?.descripcion?.toUpperCase().includes('65/35 PIE') && (
+                      <p className="text-xs text-purple-700 font-semibold mt-1">
+                        Delta 65/35 PIE propuesto ({lectivasPedConPieExacto.toFixed(2)} ped. eq. vs {horasLectivasAsignadas} ped. aula): <strong>{deltaNoLectPie} hrs ({formatCronoDecimal(deltaNoLectPie)})</strong>
+                      </p>
+                    )}
+                    {false && (
+                      <p>
                       </p>
                     )}
                   </div>
@@ -1290,10 +1314,16 @@ Por favor, completa las horas de planificación antes de guardar.`);
                   )}
                   {cargas.map((carga, index) => {
                     if (carga.eliminada) return null;
-                    const color = carga.tipoCarga === 'LECTIVA' ? 'border-[#bae6fd] bg-[#f0f9ff] text-[#016098]' : 
+                    const esHorasPie =
+                      modoPie6535 &&
+                      carga.tipoCarga === 'EXTRACURRICULAR' &&
+                      (carga.actividadExtracurricularId === 9 ||
+                        String(carga.nombre || '').toUpperCase().startsWith('HORAS PIE'));
+                    const esVisualLectiva = carga.tipoCarga === 'LECTIVA' || esHorasPie;
+                    const color = esVisualLectiva ? 'border-[#bae6fd] bg-[#f0f9ff] text-[#016098]' : 
                                   carga.tipoCarga === 'NO_LECTIVA' ? 'border-[#fef08a] bg-[#fffbeb] text-[#d97706]' : 
                                   'border-purple-200 bg-purple-50 text-purple-700';
-                    const badge = carga.tipoCarga === 'LECTIVA' ? 'bg-[#e0f2fe] text-[#39BABD]' : 
+                    const badge = esVisualLectiva ? 'bg-[#e0f2fe] text-[#39BABD]' : 
                                   carga.tipoCarga === 'NO_LECTIVA' ? 'bg-[#fef3c7] text-[#F59E0B]' : 
                                   'bg-purple-200 text-purple-800';
 
@@ -1324,7 +1354,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
                             </div>
                             <span className="text-xs font-bold opacity-90">{carga.tipoCarga === 'LECTIVA' ? 'Ped' : `Crono (${formatCronoDecimal(carga.horas)})`}</span>
                             <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${badge}`}>
-                              {carga.tipoCarga}
+                              {esHorasPie ? 'LECTIVA (CRONOLÓGICAS)' : carga.tipoCarga}
                             </span>
                           </div>
                         </div>

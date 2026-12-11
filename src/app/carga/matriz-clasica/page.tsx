@@ -1,6 +1,8 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import { getDatosSabanaClasica } from '../../actions';
+import { lookupTablaConversionExacta } from '@/lib/conversion6535';
+import { getModoPie6535 } from '@/lib/modoPie6535';
 
 export default function SabanaClasicaPage() {
   const parseCronoToDecimal = (crono: string) => {
@@ -17,11 +19,14 @@ export default function SabanaClasicaPage() {
   const [catAnl, setCatAnl] = useState<any[]>([]);
   const [catExt, setCatExt] = useState<any[]>([]);
   const [config, setConfig] = useState<any>(null);
+  const [modoPie6535, setModoPie6535State] = useState<boolean>(false);
 
   useEffect(() => {
     const estId = Number(localStorage.getItem('selectedEstablecimientoId')) || 2;
+    const modoPie = getModoPie6535();
     setEstablecimientoId(estId);
-    getDatosSabanaClasica(estId).then((data) => {
+    setModoPie6535State(modoPie);
+    getDatosSabanaClasica(estId, modoPie).then((data) => {
       setDocentes(data.docentes);
       setCargas(data.cargas);
       setGrados(data.grados);
@@ -49,7 +54,8 @@ export default function SabanaClasicaPage() {
       anls: {},
       extras: {},
       totalAnlCrono: 0,
-      totalExtraCrono: 0
+      totalExtraCrono: 0,
+      horasPieCrono: 0
     };
   });
 
@@ -94,11 +100,15 @@ export default function SabanaClasicaPage() {
       d.totalAnlCrono += c.horasAllocadas;
     } else if (c.tipoCarga === 'EXTRACURRICULAR') {
       const extDesc = c.actividadExtracurricular?.descripcion || 'Extracurricular';
-      const finan = c.financiamiento || 'Normal';
-      const key = `${c.actividadExtracurricularId}|${extDesc}|${finan}`;
-      extSet.add(key);
-      d.extras[key] = (d.extras[key] || 0) + c.horasAllocadas;
-      d.totalExtraCrono += c.horasAllocadas;
+      if (modoPie6535 && (c.actividadExtracurricularId === 9 || extDesc.trim().toUpperCase() === 'HORAS PIE')) {
+        d.horasPieCrono += c.horasAllocadas;
+      } else {
+        const finan = c.financiamiento || 'Normal';
+        const key = `${c.actividadExtracurricularId}|${extDesc}|${finan}`;
+        extSet.add(key);
+        d.extras[key] = (d.extras[key] || 0) + c.horasAllocadas;
+        d.totalExtraCrono += c.horasAllocadas;
+      }
     }
   });
 
@@ -135,6 +145,7 @@ export default function SabanaClasicaPage() {
   const totalesJecCol: Record<string, number> = {};
   let totalSumJecCol = 0;
   let totalAulaPedCol = 0;
+  let totalPieCronoCol = 0;
   let totalRecreoCronoCol = 0;
   let totalAnlMarcoCronoCol = 0;
   const totalesAnlCol: Record<string, number> = {};
@@ -176,7 +187,15 @@ export default function SabanaClasicaPage() {
     let anlMarcoCrono: number | string = '-';
     let recreoCrono: number | string = '-';
     let recreoDecimal = 0;
-    if (totalAulaPed > 0) {
+    if (modoPie6535) {
+      const lectPedConPieExacto = totalAulaPed + ((doc.horasPieCrono || 0) * 60) / 45;
+      if (lectPedConPieExacto > 0) {
+        const conv = lookupTablaConversionExacta(tablaConversion, lectPedConPieExacto);
+        anlMarcoCrono = Math.round(conv.noLectivasDecimal);
+        recreoCrono = Math.round(conv.recreoDecimal);
+        recreoDecimal = conv.recreoDecimal;
+      }
+    } else if (totalAulaPed > 0) {
       const row = tablaConversion.find(r => r.lectivasPedagogicas === Math.round(totalAulaPed));
       if (row) {
         anlMarcoCrono = Math.round(parseCronoToDecimal(row.noLectivasCronologicas));
@@ -185,8 +204,8 @@ export default function SabanaClasicaPage() {
       }
     }
 
-    const totalJornadaSemanalCrono = Math.ceil((totalAulaPed * 45 / 60) + recreoDecimal + totalAnlCrono);
-    const asignadoCronoTotal = Math.ceil((totalAulaPed * 45 / 60) + recreoDecimal + totalAnlCrono + totalExtCrono + doc.colacion);
+    const totalJornadaSemanalCrono = Math.ceil((totalAulaPed * 45 / 60) + (doc.horasPieCrono || 0) + recreoDecimal + totalAnlCrono);
+    const asignadoCronoTotal = Math.ceil((totalAulaPed * 45 / 60) + (doc.horasPieCrono || 0) + recreoDecimal + totalAnlCrono + totalExtCrono + doc.colacion);
     const balance = doc.contratoHoras - asignadoCronoTotal;
     const hasData = asignadoCronoTotal > doc.colacion;
 
@@ -195,6 +214,7 @@ export default function SabanaClasicaPage() {
     totalSumBaseCol += sumBase ? Math.round(sumBase) : 0;
     totalSumJecCol += sumJec ? Math.round(sumJec) : 0;
     totalAulaPedCol += totalAulaPed ? Math.round(totalAulaPed) : 0;
+    totalPieCronoCol += doc.horasPieCrono ? Math.round(doc.horasPieCrono) : 0;
     if (typeof recreoCrono === 'number') totalRecreoCronoCol += recreoCrono;
     if (typeof anlMarcoCrono === 'number') totalAnlMarcoCronoCol += anlMarcoCrono;
     totalAnlCronoCol += totalAnlCrono ? Math.round(totalAnlCrono) : 0;
@@ -285,7 +305,7 @@ export default function SabanaClasicaPage() {
               <th colSpan={3} className="bg-[#e2e8f0] sticky left-0 z-40 border border-[#cbd5e1]"></th>
               
               {(colsBase.length > 0 || colsJec.length > 0) && (
-                <th colSpan={(colsBase.length > 0 ? colsBase.length + 1 : 0) + (colsJec.length > 0 ? colsJec.length + 1 : 0) + 2} className="px-4 py-1 border border-[#cbd5e1] text-center bg-blue-50 text-blue-900 border-r-2 border-r-slate-300 font-bold">
+                <th colSpan={(colsBase.length > 0 ? colsBase.length + 1 : 0) + (colsJec.length > 0 ? colsJec.length + 1 : 0) + (modoPie6535 ? 3 : 2)} className="px-4 py-1 border border-[#cbd5e1] text-center bg-blue-50 text-blue-900 border-r-2 border-r-slate-300 font-bold">
                   65% HORAS LECTIVAS
                 </th>
               )}
@@ -315,6 +335,7 @@ export default function SabanaClasicaPage() {
               {colsJec.length > 0 && <th colSpan={colsJec.length} className="px-4 py-1 border border-[#cbd5e1] text-center bg-white text-emerald-700">TALLERES JEC</th>}
               {colsJec.length > 0 && <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-emerald-100 text-emerald-800" rowSpan={2}>TOTAL<br/>JEC</th>}
               {(colsBase.length > 0 || colsJec.length > 0) && <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-teal-100 text-teal-800 font-bold" rowSpan={2}>TOTAL<br/>LECTIVAS</th>}
+              {modoPie6535 && (colsBase.length > 0 || colsJec.length > 0) && <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-sky-100 text-sky-900 font-bold" rowSpan={2}>HORAS CRONOLÓGICAS<br/>PIE</th>}
               {(colsBase.length > 0 || colsJec.length > 0) && <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-teal-50 text-teal-900 border-r-2 border-r-slate-300" rowSpan={2}>RECREOS<br/>(Crono)</th>}
 
               <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-orange-50 text-orange-800" rowSpan={2}>HRS. NL<br/>(Marco Legal)</th>
@@ -380,6 +401,7 @@ export default function SabanaClasicaPage() {
                 {colsJec.map(c => <td key={c.key} className="px-1 py-2 text-center border-r text-[#166534] font-medium">{doc.asignaturasJec[c.key] ? Math.round(doc.asignaturasJec[c.key]) : '-'}</td>)}
                 {colsJec.length > 0 && <td className="px-2 py-2 text-center font-bold bg-emerald-100 text-emerald-800 border-r">{sumJec ? Math.round(sumJec) : '-'}</td>}
                 {(colsBase.length > 0 || colsJec.length > 0) && <td className="px-2 py-2 text-center font-bold bg-teal-50 text-teal-800 border-r">{totalAulaPed ? Math.round(totalAulaPed) : '-'}</td>}
+                {modoPie6535 && (colsBase.length > 0 || colsJec.length > 0) && <td className="px-2 py-2 text-center font-bold bg-sky-50 text-sky-900 border-r">{doc.horasPieCrono ? Math.round(doc.horasPieCrono) : '-'}</td>}
                 {(colsBase.length > 0 || colsJec.length > 0) && <td className="px-2 py-2 text-center font-bold bg-teal-50 text-teal-900 border-r-2 border-r-slate-300 border-r">{recreoCrono}</td>}
 
                 <td className="px-2 py-2 text-center font-bold text-orange-700 border-r bg-orange-50">{anlMarcoCrono}</td>
@@ -438,6 +460,11 @@ export default function SabanaClasicaPage() {
                 {(colsBase.length > 0 || colsJec.length > 0) && (
                   <td className="px-2 py-3 text-center border-r border-[#cbd5e1] bg-teal-100 text-teal-900">
                     {totalAulaPedCol}
+                  </td>
+                )}
+                {modoPie6535 && (colsBase.length > 0 || colsJec.length > 0) && (
+                  <td className="px-2 py-3 text-center border-r border-[#cbd5e1] bg-sky-100 text-sky-900">
+                    {totalPieCronoCol}
                   </td>
                 )}
                 {(colsBase.length > 0 || colsJec.length > 0) && (

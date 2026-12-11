@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { logoutUsuario, getEstablecimientos } from '../app/actions';
 import { usePathname } from 'next/navigation';
 import { APP_VERSION, GIT_COMMIT } from '@/lib/version';
+import { getModoPie6535, setModoPie6535 } from '@/lib/modoPie6535';
 
 export default function SidebarLayout({
   children,
@@ -25,6 +26,7 @@ export default function SidebarLayout({
   const [establecimientos, setEstablecimientos] = useState<any[]>([]);
   const [selectedRbd, setSelectedRbd] = useState<string>('');
   const [estBloqueado, setEstBloqueado] = useState<boolean>(false);
+  const [modoPie6535, setModoPieState] = useState<boolean>(false);
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -49,6 +51,7 @@ export default function SidebarLayout({
 
     const saved = localStorage.getItem('selectedEstablecimientoId');
     if (saved) setSelectedRbd(saved);
+    setModoPieState(getModoPie6535());
 
     getEstablecimientos().then((ests) => {
       setEstablecimientos(ests);
@@ -159,6 +162,49 @@ export default function SidebarLayout({
                   </option>
                 ))}
               </select>
+
+              <div className="mt-3 pt-2.5 border-t border-blue-200">
+                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1.5">
+                  Escenario de Visualización (Solo Admin)
+                </label>
+                <div className="grid grid-cols-2 gap-1 bg-white p-1 rounded-lg border border-blue-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!modoPie6535) return;
+                      setModoPie6535(false);
+                      window.location.reload();
+                    }}
+                    className={`px-2 py-1.5 rounded text-[10px] font-bold transition-colors ${
+                      !modoPie6535
+                        ? 'bg-[#016098] text-white shadow-sm'
+                        : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    🔵 Estándar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (modoPie6535) return;
+                      setModoPie6535(true);
+                      window.location.reload();
+                    }}
+                    className={`px-2 py-1.5 rounded text-[10px] font-bold transition-colors ${
+                      modoPie6535
+                        ? 'bg-purple-700 text-white shadow-sm'
+                        : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    🟣 PIE 65/35
+                  </button>
+                </div>
+                {modoPie6535 && (
+                  <p className="text-[10px] text-purple-700 font-semibold mt-1 leading-tight">
+                    Viendo escenario PIE en 65/35 (los colegios siguen viendo Estándar).
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </div>

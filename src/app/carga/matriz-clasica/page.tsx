@@ -28,7 +28,7 @@ export default function SabanaClasicaPage() {
     const esc = getEscenarioVisualizacion();
     setEstablecimientoId(estId);
     setEscenarioState(esc);
-    getDatosSabanaClasica(estId, esc === 'PIE_6535').then((data) => {
+    getDatosSabanaClasica(estId, esc).then((data) => {
       setDocentes(data.docentes);
       setCargas(data.cargas);
       setGrados(data.grados);

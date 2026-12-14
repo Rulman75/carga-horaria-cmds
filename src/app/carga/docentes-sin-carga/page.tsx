@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { getDatosDocentesPage } from '../../actions';
 import { abrirVentanaImpresionCertificados } from '@/lib/pdfCertificado';
+import { getEscenarioVisualizacion } from '@/lib/modoPie6535';
 import * as XLSX from 'xlsx';
 
 export default function DocentesSinCargaPage() {
@@ -20,7 +21,7 @@ export default function DocentesSinCargaPage() {
   useEffect(() => {
     const estId = Number(localStorage.getItem('selectedEstablecimientoId')) || 2;
     setEstablecimientoId(estId);
-    getDatosDocentesPage(estId).then((data: any) => {
+    getDatosDocentesPage(estId, getEscenarioVisualizacion()).then((data: any) => {
       setDocentes(data.docentes || []);
       setTodasCargas(data.todasCargas || []);
       setEstConfig(data.estConfig || null);

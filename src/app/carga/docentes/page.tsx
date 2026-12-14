@@ -122,7 +122,7 @@ export default function DocentesPage() {
     const esc = getEscenarioVisualizacion();
     setEscenarioState(esc);
     setEstablecimientoId(estId);
-    getDatosDocentesPage(estId, esc === 'PIE_6535').then((data) => {
+    getDatosDocentesPage(estId, esc).then((data) => {
       setDocentes(data.docentes);
       setTodasCargas(data.todasCargas);
       setTablaConversion(data.tablaConversion);
@@ -136,7 +136,7 @@ export default function DocentesPage() {
   }, []);
 
   const loadDocentes = (estId: number = establecimientoId) => {
-    getDatosPostGuardado(estId, getEscenarioVisualizacion() === 'PIE_6535').then((data) => {
+    getDatosPostGuardado(estId, getEscenarioVisualizacion()).then((data) => {
       setDocentes(data.docentes);
       setTodasCargas(data.todasCargas);
     });
@@ -272,7 +272,7 @@ export default function DocentesPage() {
     setNombreArchivoExistente(rel?.nombreArchivoFirmado || null);
     setArchivoFirmadoUI(null);
 
-    const cargas = await getCargaDocenteUnico(doc.id, establecimientoId, getEscenarioVisualizacion() === 'PIE_6535');
+    const cargas = await getCargaDocenteUnico(doc.id, establecimientoId, getEscenarioVisualizacion());
     setCargaDocente(cargas);
     setShowCargaModal(true);
   };

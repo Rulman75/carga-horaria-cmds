@@ -71,6 +71,8 @@ model Grado {
   grteCodSige         Float?
 
   cargasHorarias        CargaHoraria[]
+  cargasPieNo6535       CargaHorariaPieNo6535[]
+  cargasPie6535         CargaHorariaPie6535[]
   cursosLetra           EstablecimientoCursoLetra[]
   planDetalles          PlanEstudioDet[]
   planEstDetalles       PlanEstablecimientoDet[]
@@ -101,6 +103,8 @@ model Asignatura {
   asigTipo              String?
 
   cargasHorarias  CargaHoraria[]
+  cargasPieNo6535 CargaHorariaPieNo6535[]
+  cargasPie6535   CargaHorariaPie6535[]
   planDetalles    PlanEstudioDet[]
   planEstDetalles PlanEstablecimientoDet[]
 }
@@ -136,6 +140,8 @@ model Docente {
 
   establecimientos DocenteEstablecimiento[]
   cargasHorarias   CargaHoraria[]
+  cargasPieNo6535  CargaHorariaPieNo6535[]
+  cargasPie6535    CargaHorariaPie6535[]
 }
 
 model DocenteEstablecimiento {
@@ -210,6 +216,8 @@ model PlanEstablecimiento {
 
   detalles                  PlanEstablecimientoDet[]
   cargasHorarias            CargaHoraria[]
+  cargasPieNo6535           CargaHorariaPieNo6535[]
+  cargasPie6535             CargaHorariaPie6535[]
   EstablecimientoCursoLetra EstablecimientoCursoLetra[]
 }
 
@@ -237,10 +245,12 @@ model PlanEstablecimientoDet {
 }
 
 model ActividadNoLectiva {
-  id              Int            @id @default(autoincrement())
-  descripcion     String         @unique
-  esPlanificacion Boolean        @default(false)
+  id              Int                     @id @default(autoincrement())
+  descripcion     String                  @unique
+  esPlanificacion Boolean                 @default(false)
   cargas          CargaHoraria[]
+  cargasPieNo6535 CargaHorariaPieNo6535[]
+  cargasPie6535   CargaHorariaPie6535[]
 }
 
 model CargaHoraria {
@@ -284,6 +294,84 @@ model CargaHoraria {
   updatedAt DateTime @updatedAt
 }
 
+model CargaHorariaPieNo6535 {
+  id        Int     @id @default(autoincrement())
+  docenteId Int
+  docente   Docente @relation(fields: [docenteId], references: [id])
+
+  planEstablecimientoId Int
+  planEstablecimiento   PlanEstablecimiento @relation(fields: [planEstablecimientoId], references: [id])
+
+  tienCod Int?
+  grteCod Int?
+  grado   Grado? @relation(fields: [tienCod, grteCod], references: [tienCod, grteCod])
+
+  asignaturaCod String?
+  asignatura    Asignatura? @relation(fields: [asignaturaCod], references: [asigCod])
+
+  actividadNoLectivaId Int?
+  actividadNoLectiva   ActividadNoLectiva? @relation(fields: [actividadNoLectivaId], references: [id])
+
+  actividadExtracurricularId Int?
+  actividadExtracurricular   ActividadExtracurricular? @relation(fields: [actividadExtracurricularId], references: [id])
+
+  letraCurso   String?
+  especialidad String?
+
+  financiamiento String?
+
+  esDesdoble     Boolean @default(false)
+  grupoDesdoble  String?
+  esCombinado    Boolean @default(false)
+  grupoCombinado String?
+
+  horasAllocadas Float
+  tipoCarga      String
+  observacion    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CargaHorariaPie6535 {
+  id        Int     @id @default(autoincrement())
+  docenteId Int
+  docente   Docente @relation(fields: [docenteId], references: [id])
+
+  planEstablecimientoId Int
+  planEstablecimiento   PlanEstablecimiento @relation(fields: [planEstablecimientoId], references: [id])
+
+  tienCod Int?
+  grteCod Int?
+  grado   Grado? @relation(fields: [tienCod, grteCod], references: [tienCod, grteCod])
+
+  asignaturaCod String?
+  asignatura    Asignatura? @relation(fields: [asignaturaCod], references: [asigCod])
+
+  actividadNoLectivaId Int?
+  actividadNoLectiva   ActividadNoLectiva? @relation(fields: [actividadNoLectivaId], references: [id])
+
+  actividadExtracurricularId Int?
+  actividadExtracurricular   ActividadExtracurricular? @relation(fields: [actividadExtracurricularId], references: [id])
+
+  letraCurso   String?
+  especialidad String?
+
+  financiamiento String?
+
+  esDesdoble     Boolean @default(false)
+  grupoDesdoble  String?
+  esCombinado    Boolean @default(false)
+  grupoCombinado String?
+
+  horasAllocadas Float
+  tipoCarga      String
+  observacion    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 model TablaConversion {
   jornadaSemanal         Int    @id
   lectivasPedagogicas    Int
@@ -300,11 +388,13 @@ model ConfiguracionGlobal {
 }
 
 model ActividadExtracurricular {
-  id           Int            @id @default(autoincrement())
-  descripcion  String         @unique
-  horasDefault Float?
-  topeMaximo   Float?
-  cargas       CargaHoraria[]
+  id              Int                     @id @default(autoincrement())
+  descripcion     String                  @unique
+  horasDefault    Float?
+  topeMaximo      Float?
+  cargas          CargaHoraria[]
+  cargasPieNo6535 CargaHorariaPieNo6535[]
+  cargasPie6535   CargaHorariaPie6535[]
 }
 
 model EstablecimientoCursoLetra {

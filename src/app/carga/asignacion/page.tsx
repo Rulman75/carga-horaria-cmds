@@ -92,7 +92,7 @@ export default function AsignacionCargaPage() {
     setEstablecimientoId(estId);
     const esc = getEscenarioVisualizacion();
     setEscenarioState(esc);
-    getDatosInicialesAsignacion(estId, esc === 'PIE_6535').then((data) => {
+    getDatosInicialesAsignacion(estId, esc).then((data) => {
       setDocentes(data.docentes);
       setGrados(data.grados);
       setTodasCargas(data.todasCargas);
@@ -108,7 +108,7 @@ export default function AsignacionCargaPage() {
 
   const loadTodasCargas = () => {
     if (ESTABLECIMIENTO_ID) {
-      getDatosPostGuardado(ESTABLECIMIENTO_ID, getEscenarioVisualizacion() === 'PIE_6535').then((data) => {
+      getDatosPostGuardado(ESTABLECIMIENTO_ID, getEscenarioVisualizacion()).then((data) => {
         setTodasCargas(data.todasCargas);
         setDocentes(data.docentes);
       });
@@ -427,7 +427,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
       setSaving(true);
     try {
       const payloads = cargas.filter(c => !c.eliminada);
-      await saveCargasHorarias(Number(docenteSeleccionado), payloads, ESTABLECIMIENTO_ID || undefined, observacionCarga, modoPie6535);
+      await saveCargasHorarias(Number(docenteSeleccionado), payloads, ESTABLECIMIENTO_ID || undefined, observacionCarga, escenario);
       alert('Carga guardada correctamente');
       loadTodasCargas();
     } catch (e) {

@@ -14,8 +14,15 @@ export default function MisPlanesPage() {
 
   // Simulamos usuario logueado
   const [establecimientoId, setEstablecimientoId] = useState<number | null>(null);
+  const [esSlep, setEsSlep] = useState(false);
 
   const loadData = async () => {
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      try {
+        setEsSlep(JSON.parse(userStr)?.rol === 'SLEP');
+      } catch (e) {}
+    }
     const estId = Number(localStorage.getItem('selectedEstablecimientoId')) || 2;
     setEstablecimientoId(estId);
     const propios = await getPlanesPropios(estId);
@@ -76,12 +83,14 @@ export default function MisPlanesPage() {
           <h1 className="text-2xl font-bold text-[#1e293b]">Mis Planes de Estudio (Propios)</h1>
           <p className="text-sm text-gray-500 mt-1">Formula la carga horaria adaptando los decretos ministeriales a la realidad de tu colegio.</p>
         </div>
-        <button 
-          onClick={() => setShowModal(true)}
-          className="bg-[#016098] hover:bg-[#014d7a] text-white px-6 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-all"
-        >
-          + Formular Nuevo Plan
-        </button>
+        {!esSlep && (
+          <button 
+            onClick={() => setShowModal(true)}
+            className="bg-[#016098] hover:bg-[#014d7a] text-white px-6 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-all"
+          >
+            + Formular Nuevo Plan
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -98,7 +107,9 @@ export default function MisPlanesPage() {
         ) : (
           planesPropios.map(plan => (
             <div key={plan.id} className="bg-white rounded-xl shadow-sm border border-[#e2e8f0] p-6 hover:shadow-md transition-shadow relative overflow-hidden group">
-              <button onClick={(e) => handleEliminarPlan(e, plan.id)} className="absolute top-3 right-3 text-red-500 hover:text-red-700 bg-red-50 rounded-md px-3 py-1 text-xs font-bold transition-all z-10 hover:bg-red-100" title="Eliminar Plan Completo">Eliminar</button>
+              {!esSlep && (
+                <button onClick={(e) => handleEliminarPlan(e, plan.id)} className="absolute top-3 right-3 text-red-500 hover:text-red-700 bg-red-50 rounded-md px-3 py-1 text-xs font-bold transition-all z-10 hover:bg-red-100" title="Eliminar Plan Completo">Eliminar</button>
+              )}
               <div className="absolute top-0 left-0 w-1 h-full bg-[#39BABD]"></div>
               
               <h3 className="font-bold text-lg text-[#1e293b] mb-1">{plan.nombre}</h3>
@@ -118,7 +129,7 @@ export default function MisPlanesPage() {
                   href={`/establecimiento/planes/${plan.id}`}
                   className="text-[#016098] font-semibold text-sm hover:text-[#014d7a] flex items-center justify-between w-full group-hover:translate-x-1 transition-transform"
                 >
-                  Editar Plan / Malla <span>→</span>
+                  {esSlep ? 'Ver Plan / Malla' : 'Editar Plan / Malla'} <span>→</span>
                 </Link>
               </div>
             </div>

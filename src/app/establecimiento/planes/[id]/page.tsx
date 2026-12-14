@@ -19,6 +19,7 @@ export default function PlanEstablecimientoDetallePage() {
   
   const [plan, setPlan] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [esSlep, setEsSlep] = useState(false);
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -76,10 +77,17 @@ export default function PlanEstablecimientoDetallePage() {
   };
 
   useEffect(() => {
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      try {
+        setEsSlep(JSON.parse(userStr)?.rol === 'SLEP');
+      } catch (e) {}
+    }
     loadData();
   }, [id]);
 
   const handleEdit = (detId: number, currentHoras: number, currentGrupos?: number | null) => {
+    if (esSlep) return;
     setEditingId(detId);
     setEditValue(currentHoras.toString());
     setEditGrupos(currentGrupos !== null && currentGrupos !== undefined ? currentGrupos.toString() : '');
@@ -298,14 +306,16 @@ export default function PlanEstablecimientoDetallePage() {
             </Link>
             <h1 className="text-2xl font-bold text-[#1e293b]">{plan.nombre}</h1>
           </div>
-          <p className="text-sm text-gray-500">Haz clic en las celdas numéricas para editar las horas.</p>
+          <p className="text-sm text-gray-500">{esSlep ? 'Vista de solo lectura de la malla horaria del establecimiento.' : 'Haz clic en las celdas numéricas para editar las horas.'}</p>
         </div>
-        <button 
-          onClick={() => setShowModal(true)}
-          className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-all"
-        >
-          + Agregar a la Malla
-        </button>
+        {!esSlep && (
+          <button 
+            onClick={() => setShowModal(true)}
+            className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-all"
+          >
+            + Agregar a la Malla
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col gap-8 pb-10">
@@ -331,13 +341,15 @@ export default function PlanEstablecimientoDetallePage() {
                         <th key={col.grteCod} className="px-4 py-3 font-semibold border-b border-r border-[#e2e8f0] text-center min-w-[100px] group relative">
                           <div className="flex flex-col items-center justify-center gap-1">
                             <span>{col.grteDescrip}</span>
-                            <button 
-                              onClick={() => handleEliminarColumna(matriz.tipo.tienCod, col.grteCod)}
-                              className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
-                              title="Eliminar Curso Completo"
-                            >
-                              🗑️
-                            </button>
+                            {!esSlep && (
+                              <button 
+                                onClick={() => handleEliminarColumna(matriz.tipo.tienCod, col.grteCod)}
+                                className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
+                                title="Eliminar Curso Completo"
+                              >
+                                🗑️
+                              </button>
+                            )}
                           </div>
                         </th>
                       ))}
@@ -405,12 +417,14 @@ export default function PlanEstablecimientoDetallePage() {
                                                 </select>
                                               )}
                                             </div>
-                                          <button 
-                                            onClick={() => handleEliminarFila(fila.asigCod, matriz.tipo.tienCod, fila._especialidad)}
-                                            className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity p-1"
-                                            title="Eliminar Asignatura">
-                                            🗑️
-                                          </button>
+                                          {!esSlep && (
+                                            <button 
+                                              onClick={() => handleEliminarFila(fila.asigCod, matriz.tipo.tienCod, fila._especialidad)}
+                                              className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity p-1"
+                                              title="Eliminar Asignatura">
+                                              🗑️
+                                            </button>
+                                          )}
                                         </td>
                                         {matriz.columnas.map((col: any) => {
                                         const cellData = matriz.matrizDatos.get(`${fila.asigCod}-${fila._especialidad || 'NONE'}-${col.grteCod}`);

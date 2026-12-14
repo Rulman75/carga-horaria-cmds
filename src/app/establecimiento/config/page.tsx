@@ -17,7 +17,7 @@ export default function ConfigEstablecimientoPage() {
   const [loading, setLoading] = useState(true);
   const [userRol, setUserRol] = useState<string>('');
   const [estBloqueado, setEstBloqueado] = useState<boolean>(false);
-  const esModoSoloLectura = userRol !== 'ADMIN' && estBloqueado;
+  const esModoSoloLectura = userRol === 'SLEP' || (userRol !== 'ADMIN' && estBloqueado);
 
   useEffect(() => {
     const estId = Number(localStorage.getItem('selectedEstablecimientoId')) || 2;

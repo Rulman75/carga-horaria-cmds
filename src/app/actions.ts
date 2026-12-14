@@ -42,6 +42,11 @@ async function verificarEstablecimientoNoBloqueado(establecimientoId?: number | 
       const secret = new TextEncoder().encode(process.env.JWT_SECRET || 'cmds2026_super_secret_key');
       const { payload } = await jose.jwtVerify(token, secret);
       if (payload.rol === 'ADMIN') return; // Los administradores siempre pueden modificar
+      if (payload.rol === 'SLEP') {
+        throw new Error(
+          'El perfil SLEP es estrictamente de solo lectura. No se permiten modificaciones.'
+        );
+      }
       const targetEstId = establecimientoId || (payload.establecimientoId as number | undefined);
       if (targetEstId) {
         const est = await prisma.establecimiento.findUnique({
@@ -56,13 +61,14 @@ async function verificarEstablecimientoNoBloqueado(establecimientoId?: number | 
       }
     }
   } catch (err: any) {
-    if (err?.message?.includes('cerrado y bloqueado')) {
+    if (err?.message?.includes('cerrado y bloqueado') || err?.message?.includes('solo lectura')) {
       throw err;
     }
   }
 }
 
 export async function toggleBloqueoEstablecimiento(establecimientoId: number, bloqueado: boolean) {
+  await verificarEstablecimientoNoBloqueado(establecimientoId);
   const res = await prisma.establecimiento.update({
     where: { esedSec: establecimientoId },
     data: { bloqueado }
@@ -543,6 +549,7 @@ export async function agregarAsignaturaIndividualPropio(
   categoria: string = 'BASE',
   especialidad: string | null = null
 ) {
+  await verificarEstablecimientoNoBloqueado();
   const existe = await prisma.planEstablecimientoDet.findFirst({
     where: {
       planEstablecimientoId: planPropioId,
@@ -1804,6 +1811,7 @@ export async function deleteUsuario(id: number) {
 export async function updatePlanBaseDetHoras(detalleId: number, horasCJ: number, horasSJ: number) { return await prisma.planEstudioDet.update({ where: { id: detalleId }, data: { horasCJ, horasSJ } }); }
 
 export async function createOrUpdateDocente(establecimientoId: number, data: { rut: string; nombres: string; apellidoPaterno: string; apellidoMaterno: string; horasTitular: number; contrato: string }) {
+  await verificarEstablecimientoNoBloqueado(establecimientoId);
   let doc = await prisma.docente.findUnique({ where: { rut: data.rut } });
   if (!doc) {
     doc = await prisma.docente.create({
@@ -1853,6 +1861,7 @@ export async function createOrUpdateDocente(establecimientoId: number, data: { r
 }
 
 export async function deleteDocente(docenteId: number, establecimientoId: number) {
+  await verificarEstablecimientoNoBloqueado(establecimientoId);
   const cargas = await prisma.cargaHoraria.findFirst({
     where: { 
       docenteId,

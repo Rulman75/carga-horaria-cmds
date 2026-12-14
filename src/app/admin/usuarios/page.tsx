@@ -117,10 +117,11 @@ export default function UsuariosPage() {
                 <select 
                   className="w-full border border-gray-300 rounded p-2 text-sm focus:border-[#016098] focus:ring-1 focus:ring-[#016098]"
                   value={form.rol}
-                  onChange={e => setForm({...form, rol: e.target.value})}
+                  onChange={e => setForm({...form, rol: e.target.value, establecimientoId: e.target.value === 'DIRECTOR' ? form.establecimientoId : ''})}
                 >
                   <option value="ADMIN">Administrador (Corporativo)</option>
                   <option value="DIRECTOR">Director (Establecimiento)</option>
+                  <option value="SLEP">SLEP (Solo Lectura Global)</option>
                 </select>
               </div>
               
@@ -177,12 +178,12 @@ export default function UsuariosPage() {
                       <td className="p-3 text-sm text-gray-800">{u.nombre}</td>
                       <td className="p-3 text-sm text-gray-600">{u.email}</td>
                       <td className="p-3 text-sm text-gray-600">
-                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${u.rol === 'ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-[#016098]'}`}>
+                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${u.rol === 'ADMIN' ? 'bg-purple-100 text-purple-700' : u.rol === 'SLEP' ? 'bg-teal-100 text-teal-800' : 'bg-blue-100 text-[#016098]'}`}>
                           {u.rol}
                         </span>
                       </td>
                       <td className="p-3 text-sm text-gray-600">
-                        {u.establecimiento ? u.establecimiento.esedDescripcion : '-'}
+                        {u.establecimiento ? u.establecimiento.esedDescripcion : (u.rol === 'SLEP' ? 'Todos (Solo Lectura)' : '-')}
                       </td>
                       <td className="px-4 py-3 flex gap-2 justify-end">
                         <button 

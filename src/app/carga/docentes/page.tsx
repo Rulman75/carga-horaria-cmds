@@ -50,7 +50,7 @@ export default function DocentesPage() {
   const [userRol, setUserRol] = useState<string>('');
   const [establecimientoId, setEstablecimientoId] = useState<number>(2);
   const [estBloqueado, setEstBloqueado] = useState<boolean>(false);
-  const esModoSoloLectura = userRol !== 'ADMIN' && estBloqueado;
+  const esModoSoloLectura = userRol === 'SLEP' || (userRol !== 'ADMIN' && estBloqueado);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [addForm, setAddForm] = useState({

@@ -78,7 +78,7 @@ export default function AsignacionCargaPage() {
   const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
   const mostrarPieEnLectivas = escenario === 'PIE_NO_6535' || escenario === 'PIE_6535';
   const modoPie6535 = escenario === 'PIE_6535';
-  const esModoSoloLectura = userRol !== 'ADMIN' && !!estConfig?.bloqueado;
+  const esModoSoloLectura = userRol === 'SLEP' || (userRol !== 'ADMIN' && !!estConfig?.bloqueado);
 
   useEffect(() => {
     const estId = Number(localStorage.getItem('selectedEstablecimientoId')) || 2;

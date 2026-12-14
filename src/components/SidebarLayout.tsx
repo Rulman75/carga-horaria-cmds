@@ -59,7 +59,7 @@ export default function SidebarLayout({
 
     getEstablecimientos().then((ests) => {
       setEstablecimientos(ests);
-      const targetId = rol === 'ADMIN' ? Number(saved) : userEstId;
+      const targetId = (rol === 'ADMIN' || rol === 'SLEP') ? Number(saved) : userEstId;
       if (targetId) {
         const found = ests.find((e: any) => e.esedSec === targetId);
         if (found) {
@@ -77,12 +77,14 @@ export default function SidebarLayout({
 
   const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
   const isAdmin = userData.rol === 'ADMIN';
+  const isSlep = userData.rol === 'SLEP';
+  const canSwitchEst = isAdmin || isSlep;
 
-  // Mostrar menú de establecimiento/carga si es colegio, o si es admin y ya seleccionó uno
-  const showColegioMenus = !isAdmin || (isAdmin && selectedRbd && selectedRbd !== '');
+  // Mostrar menú de establecimiento/carga si es colegio, o si es admin/SLEP y ya seleccionó uno
+  const showColegioMenus = !canSwitchEst || (canSwitchEst && selectedRbd && selectedRbd !== '');
 
-  let nombreColegioVisible = "Global (Administración)";
-  if (isAdmin) {
+  let nombreColegioVisible = isSlep ? "Global (SLEP — Solo Lectura)" : "Global (Administración)";
+  if (canSwitchEst) {
     if (selectedRbd) {
       const found = establecimientos.find(e => e.esedSec.toString() === selectedRbd);
       if (found) nombreColegioVisible = found.esedDescripcion;
@@ -151,7 +153,7 @@ export default function SidebarLayout({
             {userData.rol}
           </span>
 
-          {isAdmin && (
+          {canSwitchEst && (
             <div className="mt-4 pt-3 border-t border-blue-200">
               <label className="block text-xs font-semibold text-gray-600 mb-1">Seleccionar Establecimiento:</label>
               <select
@@ -167,6 +169,7 @@ export default function SidebarLayout({
                 ))}
               </select>
 
+              {isAdmin && (
               <div className="mt-3 pt-2.5 border-t border-blue-200">
                 <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1.5">
                   Escenario de Visualización (Solo Admin)
@@ -229,6 +232,7 @@ export default function SidebarLayout({
                   </p>
                 )}
               </div>
+              )}
             </div>
           )}
         </div>
@@ -504,7 +508,20 @@ export default function SidebarLayout({
 
       {/* Contenido Principal */}
       <main className="flex-1 overflow-auto h-screen bg-[#f8fafc] p-6 md:p-8 print:p-0 print:h-auto print:overflow-visible">
-        {!isAdmin && estBloqueado && (
+        {isSlep && (
+          <div className="mb-6 bg-teal-50 border border-teal-300 text-teal-900 px-4 py-3 rounded-xl shadow-sm flex items-center gap-3 print:hidden">
+            <span className="text-xl">👁️</span>
+            <div>
+              <p className="text-sm font-bold">
+                Perfil SLEP — Modo Solo Lectura
+              </p>
+              <p className="text-xs text-teal-800">
+                Puedes visualizar todos los establecimientos, consultar el Dashboard, Sábana Clásica, Planes de Estudio y descargar certificados PDF o reportes Excel, pero no realizar modificaciones.
+              </p>
+            </div>
+          </div>
+        )}
+        {!isAdmin && !isSlep && estBloqueado && (
           <div className="mb-6 bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl shadow-sm flex items-center gap-3 print:hidden">
             <span className="text-xl">🔒</span>
             <div>

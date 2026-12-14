@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { getUsuarios, createUsuario, updateUsuario, deleteUsuario, getEstablecimientosConTipos, resetPassword } from '../../actions';
+import { DEFAULT_PASSWORD } from '@/lib/passwordPolicy';
 
 export default function UsuariosPage() {
   const [usuarios, setUsuarios] = useState<any[]>([]);
@@ -10,7 +11,7 @@ export default function UsuariosPage() {
   const [form, setForm] = useState({
     nombre: '',
     email: '',
-    password: '',
+    password: DEFAULT_PASSWORD,
     rol: 'DIRECTOR',
     establecimientoId: ''
   });
@@ -27,8 +28,8 @@ export default function UsuariosPage() {
   };
 
   const handleSave = async () => {
-    if (!form.nombre || !form.email || !form.password) {
-      alert("Por favor complete nombre, email y contraseña.");
+    if (!form.nombre || !form.email || (!editUser && !form.password)) {
+      alert("Por favor complete nombre y email (y contraseña inicial para usuarios nuevos).");
       return;
     }
     
@@ -44,7 +45,7 @@ export default function UsuariosPage() {
     }
     
     setEditUser(null);
-    setForm({ nombre: '', email: '', password: '', rol: 'DIRECTOR', establecimientoId: '' });
+    setForm({ nombre: '', email: '', password: DEFAULT_PASSWORD, rol: 'DIRECTOR', establecimientoId: '' });
     loadData();
   };
 
@@ -53,7 +54,7 @@ export default function UsuariosPage() {
     setForm({
       nombre: u.nombre,
       email: u.email,
-      password: u.password,
+      password: '',
       rol: u.rol,
       establecimientoId: u.establecimientoId?.toString() || ''
     });
@@ -104,13 +105,21 @@ export default function UsuariosPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contraseña</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {editUser ? 'Nueva Contraseña (opcional)' : 'Contraseña Inicial (por defecto)'}
+                </label>
                 <input 
                   type="text" 
                   className="w-full border border-gray-300 rounded p-2 text-sm focus:border-[#016098] focus:ring-1 focus:ring-[#016098]"
+                  placeholder={editUser ? 'Dejar vacío para mantener la clave actual' : DEFAULT_PASSWORD}
                   value={form.password}
                   onChange={e => setForm({...form, password: e.target.value})}
                 />
+                <p className="text-[11px] text-gray-500 mt-1">
+                  {editUser
+                    ? 'Si ingresas una nueva clave, el usuario deberá cambiarla al próximo ingreso.'
+                    : `Al iniciar sesión por primera vez, el sistema exigirá cambiar "${DEFAULT_PASSWORD}" por una contraseña segura.`}
+                </p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Rol</label>
@@ -150,7 +159,7 @@ export default function UsuariosPage() {
                 </button>
                 {editUser && (
                   <button 
-                    onClick={() => { setEditUser(null); setForm({ nombre: '', email: '', password: '', rol: 'DIRECTOR', establecimientoId: '' }); }}
+                    onClick={() => { setEditUser(null); setForm({ nombre: '', email: '', password: DEFAULT_PASSWORD, rol: 'DIRECTOR', establecimientoId: '' }); }}
                     className="flex-1 bg-gray-200 text-gray-800 py-2 rounded text-sm font-semibold hover:bg-gray-300 transition-colors"
                   >
                     Cancelar

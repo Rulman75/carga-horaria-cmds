@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { loginUsuario, changePassword } from '../actions';
 import { useRouter } from 'next/navigation';
 import { APP_VERSION, GIT_COMMIT } from '@/lib/version';
+import { DEFAULT_PASSWORD, evaluatePasswordStrength } from '@/lib/passwordPolicy';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -34,7 +35,7 @@ export default function Login() {
     try {
       const user = await loginUsuario(username, password);
       if (user) {
-        if (user.debeCambiarPassword || password === 'Cmds2027') {
+        if (user.debeCambiarPassword || password === DEFAULT_PASSWORD) {
           setLoggedUser(user);
           setShowChangePass(true);
         } else {
@@ -49,14 +50,17 @@ export default function Login() {
     }
   };
 
+  const passEval = evaluatePasswordStrength(newPass);
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPass !== newPassConfirm) {
-      setError('Las contraseñas no coinciden.');
+    setError('');
+    if (!passEval.valid) {
+      setError(passEval.firstError || 'La contraseña no cumple los requisitos de seguridad.');
       return;
     }
-    if (newPass.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    if (newPass !== newPassConfirm) {
+      setError('Las contraseñas no coinciden.');
       return;
     }
     try {
@@ -64,7 +68,7 @@ export default function Login() {
       const updatedUser = { ...loggedUser, debeCambiarPassword: false };
       proceedLogin(updatedUser);
     } catch (err: any) {
-      setError('Error al actualizar contraseña: ' + (err.message || ''));
+      setError(err.message || 'Error al actualizar contraseña.');
       console.error(err);
     }
   };
@@ -176,12 +180,26 @@ export default function Login() {
                   </label>
                   <input
                     type="password"
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 8 caracteres, mayúscula, número y símbolo"
                     className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#016098] focus:bg-white transition shadow-sm text-gray-800 font-medium"
                     value={newPass}
                     onChange={(e) => setNewPass(e.target.value)}
                     required
                   />
+                  <div className="mt-2.5 p-3 bg-gray-50 border border-gray-200 rounded-lg space-y-1">
+                    <p className="text-[11px] font-bold text-gray-600 uppercase mb-1">Requisitos de seguridad:</p>
+                    {passEval.rules.map((r) => (
+                      <div
+                        key={r.id}
+                        className={`text-xs flex items-center gap-1.5 ${
+                          r.passed ? 'text-emerald-700 font-semibold' : 'text-gray-500'
+                        }`}
+                      >
+                        <span>{r.passed ? '✓' : '○'}</span>
+                        <span>{r.label}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[#016098] text-sm font-bold mb-2 uppercase tracking-wide">

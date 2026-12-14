@@ -1,9 +1,10 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { logoutUsuario, getEstablecimientos } from '../app/actions';
+import { logoutUsuario, getEstablecimientos, changeOwnPassword } from '../app/actions';
 import { usePathname } from 'next/navigation';
 import { APP_VERSION, GIT_COMMIT } from '@/lib/version';
+import { evaluatePasswordStrength } from '@/lib/passwordPolicy';
 import {
   EscenarioVisualizacion,
   getEscenarioVisualizacion,
@@ -31,6 +32,12 @@ export default function SidebarLayout({
   const [selectedRbd, setSelectedRbd] = useState<string>('');
   const [estBloqueado, setEstBloqueado] = useState<boolean>(false);
   const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
+  const [showChangePassModal, setShowChangePassModal] = useState<boolean>(false);
+  const [cpCurrent, setCpCurrent] = useState<string>('');
+  const [cpNew, setCpNew] = useState<string>('');
+  const [cpConfirm, setCpConfirm] = useState<string>('');
+  const [cpError, setCpError] = useState<string>('');
+  const [cpSaving, setCpSaving] = useState<boolean>(false);
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -489,7 +496,19 @@ export default function SidebarLayout({
           </ul>
         </div>
 
-        <div className="p-4 border-t border-[#e2e8f0]">
+        <div className="p-4 border-t border-[#e2e8f0] space-y-2">
+          <button
+            className="w-full px-4 py-2 text-sm text-[#016098] bg-blue-50 hover:bg-blue-100 font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+            onClick={() => {
+              setCpCurrent('');
+              setCpNew('');
+              setCpConfirm('');
+              setCpError('');
+              setShowChangePassModal(true);
+            }}
+          >
+            🔑 Cambiar Contraseña
+          </button>
           <button
             className="w-full px-4 py-2 text-sm text-red-600 bg-red-50 hover:bg-red-100 font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
             onClick={() => {
@@ -536,6 +555,118 @@ export default function SidebarLayout({
         )}
         {children}
       </main>
+
+      {showChangePassModal && (() => {
+        const evalRes = evaluatePasswordStrength(cpNew);
+        const handleSubmitOwnPass = async (e: React.FormEvent) => {
+          e.preventDefault();
+          setCpError('');
+          if (!cpCurrent) {
+            setCpError('Ingresa tu contraseña actual.');
+            return;
+          }
+          if (!evalRes.valid) {
+            setCpError(evalRes.firstError || 'La contraseña no cumple los requisitos de seguridad.');
+            return;
+          }
+          if (cpNew !== cpConfirm) {
+            setCpError('Las contraseñas nuevas no coinciden.');
+            return;
+          }
+          setCpSaving(true);
+          try {
+            await changeOwnPassword(cpCurrent, cpNew);
+            alert('Contraseña actualizada correctamente.');
+            setShowChangePassModal(false);
+          } catch (err: any) {
+            setCpError(err?.message || 'Error al cambiar contraseña.');
+          }
+          setCpSaving(false);
+        };
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 print:hidden">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+              <div className="bg-[#016098] text-white px-6 py-4 flex justify-between items-center">
+                <h3 className="font-bold text-base">🔑 Cambiar Contraseña</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowChangePassModal(false)}
+                  className="text-blue-200 hover:text-white font-bold text-lg"
+                >
+                  ✕
+                </button>
+              </div>
+              <form onSubmit={handleSubmitOwnPass} className="p-6 space-y-4">
+                {cpError && (
+                  <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-3 rounded text-xs font-semibold">
+                    {cpError}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Contraseña Actual</label>
+                  <input
+                    type="password"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#016098]"
+                    value={cpCurrent}
+                    onChange={(e) => setCpCurrent(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Nueva Contraseña</label>
+                  <input
+                    type="password"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#016098]"
+                    placeholder="Mínimo 8 caracteres, mayúscula, número y símbolo"
+                    value={cpNew}
+                    onChange={(e) => setCpNew(e.target.value)}
+                    required
+                  />
+                  <div className="mt-2 p-2.5 bg-gray-50 border border-gray-200 rounded-lg space-y-1">
+                    {evalRes.rules.map((r) => (
+                      <div
+                        key={r.id}
+                        className={`text-[11px] flex items-center gap-1.5 ${
+                          r.passed ? 'text-emerald-700 font-semibold' : 'text-gray-500'
+                        }`}
+                      >
+                        <span>{r.passed ? '✓' : '○'}</span>
+                        <span>{r.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Confirmar Nueva Contraseña</label>
+                  <input
+                    type="password"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#016098]"
+                    value={cpConfirm}
+                    onChange={(e) => setCpConfirm(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePassModal(false)}
+                    className="flex-1 px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-lg"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={cpSaving}
+                    className="flex-1 px-4 py-2 text-sm bg-[#016098] hover:bg-[#014d7a] text-white font-semibold rounded-lg disabled:opacity-50"
+                  >
+                    {cpSaving ? 'Guardando...' : 'Actualizar Clave'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

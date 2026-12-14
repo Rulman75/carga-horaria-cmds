@@ -4,6 +4,7 @@ import * as jose from 'jose';
 import { cookies } from 'next/headers';
 import { PrismaClient } from '@prisma/client';
 import { lookupTablaConversionExacta } from '@/lib/conversion6535';
+import { DEFAULT_PASSWORD, evaluatePasswordStrength } from '@/lib/passwordPolicy';
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -1776,29 +1777,34 @@ export async function getUsuarios() {
 }
 
 export async function createUsuario(data: any) {
-  if (data.password) data.password = await bcrypt.hash(data.password, 10);
+  const rawPass = (data.password && String(data.password).trim()) || DEFAULT_PASSWORD;
+  const hashedPassword = await bcrypt.hash(rawPass, 10);
   return await prisma.usuario.create({
     data: {
       email: data.email,
       nombre: data.nombre,
-      password: data.password,
+      password: hashedPassword,
       rol: data.rol,
-      establecimientoId: data.establecimientoId || null
+      establecimientoId: data.establecimientoId || null,
+      debeCambiarPassword: true
     }
   });
 }
 
 export async function updateUsuario(id: number, data: any) {
-  if (data.password) data.password = await bcrypt.hash(data.password, 10);
+  const updateData: any = {
+    email: data.email,
+    nombre: data.nombre,
+    rol: data.rol,
+    establecimientoId: data.establecimientoId || null
+  };
+  if (data.password && String(data.password).trim() && !String(data.password).startsWith('$2')) {
+    updateData.password = await bcrypt.hash(String(data.password).trim(), 10);
+    updateData.debeCambiarPassword = true;
+  }
   return await prisma.usuario.update({
     where: { id },
-    data: {
-      email: data.email,
-      nombre: data.nombre,
-      password: data.password,
-      rol: data.rol,
-      establecimientoId: data.establecimientoId || null
-    }
+    data: updateData
   });
 }
 
@@ -1903,7 +1909,7 @@ export async function getCargaDocenteUnico(docenteId: number, establecimientoId:
 
 
 export async function resetPassword(id: number) {
-  const hash = await bcrypt.hash('Cmds2027', 10);
+  const hash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
   return await prisma.usuario.update({
     where: { id },
     data: { password: hash, debeCambiarPassword: true }
@@ -1911,11 +1917,53 @@ export async function resetPassword(id: number) {
 }
 
 export async function changePassword(id: number, newPass: string) {
+  const check = evaluatePasswordStrength(newPass);
+  if (!check.valid) {
+    throw new Error(check.firstError || 'La contraseña no cumple los requisitos de seguridad.');
+  }
+  const existing = await prisma.usuario.findUnique({ where: { id }, select: { password: true } });
+  if (existing && (await bcrypt.compare(newPass, existing.password))) {
+    throw new Error('La nueva contraseña no puede ser igual a la contraseña actual.');
+  }
   const hash = await bcrypt.hash(newPass, 10);
   return await prisma.usuario.update({
     where: { id },
     data: { password: hash, debeCambiarPassword: false }
   });
+}
+
+export async function changeOwnPassword(currentPass: string, newPass: string) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get('token')?.value;
+  if (!token) throw new Error('Sesión expirada. Vuelve a iniciar sesión.');
+
+  const secret = new TextEncoder().encode(process.env.JWT_SECRET || 'cmds2026_super_secret_key');
+  const { payload } = await jose.jwtVerify(token, secret);
+  const userId = Number(payload.id);
+  if (!userId) throw new Error('Usuario no identificado.');
+
+  const user = await prisma.usuario.findUnique({ where: { id: userId } });
+  if (!user) throw new Error('Usuario no encontrado.');
+
+  const validCurrent = await bcrypt.compare(currentPass, user.password);
+  if (!validCurrent) {
+    throw new Error('La contraseña actual es incorrecta.');
+  }
+
+  const check = evaluatePasswordStrength(newPass);
+  if (!check.valid) {
+    throw new Error(check.firstError || 'La nueva contraseña no cumple los requisitos de seguridad.');
+  }
+  if (currentPass === newPass) {
+    throw new Error('La nueva contraseña debe ser distinta a la actual.');
+  }
+
+  const hash = await bcrypt.hash(newPass, 10);
+  await prisma.usuario.update({
+    where: { id: userId },
+    data: { password: hash, debeCambiarPassword: false }
+  });
+  return { success: true };
 }
 
 export async function logoutUsuario() {

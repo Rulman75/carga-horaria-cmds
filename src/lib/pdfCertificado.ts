@@ -67,6 +67,7 @@ export interface ContextoCertificado {
   actividadesExt: any[];
   tablaConversion: any[];
   modoPie6535?: boolean;
+  escenario?: 'ESTANDAR' | 'PIE_NO_6535' | 'PIE_6535';
 }
 
 function getGradoNombreHelper(grados: any[], tienCod?: number | null, grteCod?: number | null) {
@@ -147,9 +148,11 @@ export function generarHtmlHojaDocente(
     horasLectivasAsignadas += Math.max(...combinadosCalc[key]);
   }
 
-  const modoPie = !!ctx.modoPie6535;
+  const escenarioEfectivo = ctx.escenario || (ctx.modoPie6535 ? 'PIE_6535' : 'ESTANDAR');
+  const mostrarPieEnLectivas = escenarioEfectivo === 'PIE_NO_6535' || escenarioEfectivo === 'PIE_6535';
+  const imputarPie6535 = escenarioEfectivo === 'PIE_6535';
   const esCargaHorasPie = (c: any) => {
-    if (!modoPie || c.tipoCarga !== 'EXTRACURRICULAR') return false;
+    if (!mostrarPieEnLectivas || c.tipoCarga !== 'EXTRACURRICULAR') return false;
     const desc = String(c.actividadExtracurricular?.descripcion || c.nombre || '').toUpperCase();
     return c.actividadExtracurricularId === 9 || desc.startsWith('HORAS PIE');
   };
@@ -167,7 +170,7 @@ export function generarHtmlHojaDocente(
 
   const colacion = totalHorasContrato >= 30 ? 2 : 1;
   let recreoDecimal = 0;
-  if (modoPie) {
+  if (imputarPie6535) {
     const lectivasPedConPieExacto = horasLectivasAsignadas + (horasPieCrono * 60) / 45;
     const convConPie = lookupTablaConversionExacta(ctx.tablaConversion, lectivasPedConPieExacto);
     recreoDecimal = convConPie.recreoDecimal;

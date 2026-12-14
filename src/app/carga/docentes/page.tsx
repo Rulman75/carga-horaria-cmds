@@ -20,7 +20,7 @@ import {
   ESTADOS_SITUACION_CARGA,
   EstadoSituacionCarga
 } from '@/lib/pdfCertificado';
-import { getModoPie6535 } from '@/lib/modoPie6535';
+import { EscenarioVisualizacion, getEscenarioVisualizacion } from '@/lib/modoPie6535';
 import * as XLSX from 'xlsx';
 
 export default function DocentesPage() {
@@ -98,7 +98,8 @@ export default function DocentesPage() {
   const [actividadesNL, setActividadesNL] = useState<any[]>([]);
   const [actividadesExt, setActividadesExt] = useState<any[]>([]);
   const [filtroSituacion, setFiltroSituacion] = useState<string>('TODOS');
-  const [modoPie6535, setModoPie6535State] = useState<boolean>(false);
+  const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
+  const modoPie6535 = escenario === 'PIE_6535';
   const [docenteCargaObs, setDocenteCargaObs] = useState('');
   const [estadoAceptacionUI, setEstadoAceptacionUI] = useState<'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO'>('PENDIENTE');
   const [nombreArchivoExistente, setNombreArchivoExistente] = useState<string | null>(null);
@@ -118,10 +119,10 @@ export default function DocentesPage() {
         setUserRol(u.rol || '');
       } catch (e) {}
     }
-    const modoPie = getModoPie6535();
-    setModoPie6535State(modoPie);
+    const esc = getEscenarioVisualizacion();
+    setEscenarioState(esc);
     setEstablecimientoId(estId);
-    getDatosDocentesPage(estId, modoPie).then((data) => {
+    getDatosDocentesPage(estId, esc === 'PIE_6535').then((data) => {
       setDocentes(data.docentes);
       setTodasCargas(data.todasCargas);
       setTablaConversion(data.tablaConversion);
@@ -135,7 +136,7 @@ export default function DocentesPage() {
   }, []);
 
   const loadDocentes = (estId: number = establecimientoId) => {
-    getDatosPostGuardado(estId, getModoPie6535()).then((data) => {
+    getDatosPostGuardado(estId, getEscenarioVisualizacion() === 'PIE_6535').then((data) => {
       setDocentes(data.docentes);
       setTodasCargas(data.todasCargas);
     });
@@ -271,7 +272,7 @@ export default function DocentesPage() {
     setNombreArchivoExistente(rel?.nombreArchivoFirmado || null);
     setArchivoFirmadoUI(null);
 
-    const cargas = await getCargaDocenteUnico(doc.id, establecimientoId, getModoPie6535());
+    const cargas = await getCargaDocenteUnico(doc.id, establecimientoId, getEscenarioVisualizacion() === 'PIE_6535');
     setCargaDocente(cargas);
     setShowCargaModal(true);
   };
@@ -555,6 +556,7 @@ export default function DocentesPage() {
         actividadesExt,
         tablaConversion,
         modoPie6535,
+        escenario,
       },
       `Certificado - ${doc.apellidos}`
     );
@@ -582,6 +584,7 @@ export default function DocentesPage() {
         actividadesExt,
         tablaConversion,
         modoPie6535,
+        escenario,
       },
       `Formularios Carga Horaria - ${estConfig?.esedDescripcion || 'Establecimiento'}`
     );

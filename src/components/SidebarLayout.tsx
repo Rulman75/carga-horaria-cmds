@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { logoutUsuario, getEstablecimientos } from '../app/actions';
 import { usePathname } from 'next/navigation';
 import { APP_VERSION, GIT_COMMIT } from '@/lib/version';
-import { getModoPie6535, setModoPie6535 } from '@/lib/modoPie6535';
+import {
+  EscenarioVisualizacion,
+  getEscenarioVisualizacion,
+  setEscenarioVisualizacion
+} from '@/lib/modoPie6535';
 
 export default function SidebarLayout({
   children,
@@ -26,7 +30,7 @@ export default function SidebarLayout({
   const [establecimientos, setEstablecimientos] = useState<any[]>([]);
   const [selectedRbd, setSelectedRbd] = useState<string>('');
   const [estBloqueado, setEstBloqueado] = useState<boolean>(false);
-  const [modoPie6535, setModoPieState] = useState<boolean>(false);
+  const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -51,7 +55,7 @@ export default function SidebarLayout({
 
     const saved = localStorage.getItem('selectedEstablecimientoId');
     if (saved) setSelectedRbd(saved);
-    setModoPieState(getModoPie6535());
+    setEscenarioState(getEscenarioVisualizacion());
 
     getEstablecimientos().then((ests) => {
       setEstablecimientos(ests);
@@ -167,41 +171,61 @@ export default function SidebarLayout({
                 <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1.5">
                   Escenario de Visualización (Solo Admin)
                 </label>
-                <div className="grid grid-cols-2 gap-1 bg-white p-1 rounded-lg border border-blue-200">
+                <div className="flex flex-col gap-1 bg-white p-1 rounded-lg border border-blue-200">
                   <button
                     type="button"
                     onClick={() => {
-                      if (!modoPie6535) return;
-                      setModoPie6535(false);
+                      if (escenario === 'ESTANDAR') return;
+                      setEscenarioVisualizacion('ESTANDAR');
                       window.location.reload();
                     }}
-                    className={`px-2 py-1.5 rounded text-[10px] font-bold transition-colors ${
-                      !modoPie6535
+                    className={`px-2 py-1.5 rounded text-[10px] font-bold text-left transition-colors ${
+                      escenario === 'ESTANDAR'
                         ? 'bg-[#016098] text-white shadow-sm'
                         : 'text-gray-600 hover:bg-gray-100'
                     }`}
                   >
-                    🔵 Estándar
+                    🔵 Estándar (Colegios)
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      if (modoPie6535) return;
-                      setModoPie6535(true);
+                      if (escenario === 'PIE_NO_6535') return;
+                      setEscenarioVisualizacion('PIE_NO_6535');
                       window.location.reload();
                     }}
-                    className={`px-2 py-1.5 rounded text-[10px] font-bold transition-colors ${
-                      modoPie6535
-                        ? 'bg-purple-700 text-white shadow-sm'
-                        : 'text-gray-600 hover:bg-gray-100'
+                    className={`px-2 py-1.5 rounded text-[10px] font-bold text-left transition-colors ${
+                      escenario === 'PIE_NO_6535'
+                        ? 'bg-sky-600 text-white shadow-sm'
+                        : 'text-gray-600 hover:bg-sky-50'
                     }`}
                   >
-                    🟣 PIE 65/35
+                    🟦 PIE No 65/35 (Solo Lectivas)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (escenario === 'PIE_6535') return;
+                      setEscenarioVisualizacion('PIE_6535');
+                      window.location.reload();
+                    }}
+                    className={`px-2 py-1.5 rounded text-[10px] font-bold text-left transition-colors ${
+                      escenario === 'PIE_6535'
+                        ? 'bg-purple-700 text-white shadow-sm'
+                        : 'text-gray-600 hover:bg-purple-50'
+                    }`}
+                  >
+                    🟣 PIE 65/35 (Con Proporción)
                   </button>
                 </div>
-                {modoPie6535 && (
+                {escenario === 'PIE_NO_6535' && (
+                  <p className="text-[10px] text-sky-700 font-semibold mt-1 leading-tight">
+                    Horas PIE visibles en Lectivas (sin alterar 65/35 ni recreos).
+                  </p>
+                )}
+                {escenario === 'PIE_6535' && (
                   <p className="text-[10px] text-purple-700 font-semibold mt-1 leading-tight">
-                    Viendo escenario PIE en 65/35 (los colegios siguen viendo Estándar).
+                    Viendo escenario PIE imputado al 65/35 (colegios siguen en Estándar).
                   </p>
                 )}
               </div>

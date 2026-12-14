@@ -8,7 +8,7 @@ import {
 } from '../../actions';
 import { abrirVentanaImpresionCertificados } from '@/lib/pdfCertificado';
 import { esCargaHorasPie, lookupTablaConversionExacta } from '@/lib/conversion6535';
-import { getModoPie6535 } from '@/lib/modoPie6535';
+import { EscenarioVisualizacion, getEscenarioVisualizacion } from '@/lib/modoPie6535';
 
 interface CargaEnUI {
   esCombinado?: boolean;
@@ -75,7 +75,9 @@ export default function AsignacionCargaPage() {
   const [cargas, setCargas] = useState<CargaEnUI[]>([]);
   const [saving, setSaving] = useState(false);
   const [userRol, setUserRol] = useState<string>('');
-  const [modoPie6535, setModoPie6535State] = useState<boolean>(false);
+  const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
+  const mostrarPieEnLectivas = escenario === 'PIE_NO_6535' || escenario === 'PIE_6535';
+  const modoPie6535 = escenario === 'PIE_6535';
   const esModoSoloLectura = userRol !== 'ADMIN' && !!estConfig?.bloqueado;
 
   useEffect(() => {
@@ -88,9 +90,9 @@ export default function AsignacionCargaPage() {
       } catch (e) {}
     }
     setEstablecimientoId(estId);
-    const modoPie = getModoPie6535();
-    setModoPie6535State(modoPie);
-    getDatosInicialesAsignacion(estId, modoPie).then((data) => {
+    const esc = getEscenarioVisualizacion();
+    setEscenarioState(esc);
+    getDatosInicialesAsignacion(estId, esc === 'PIE_6535').then((data) => {
       setDocentes(data.docentes);
       setGrados(data.grados);
       setTodasCargas(data.todasCargas);
@@ -106,7 +108,7 @@ export default function AsignacionCargaPage() {
 
   const loadTodasCargas = () => {
     if (ESTABLECIMIENTO_ID) {
-      getDatosPostGuardado(ESTABLECIMIENTO_ID, getModoPie6535()).then((data) => {
+      getDatosPostGuardado(ESTABLECIMIENTO_ID, getEscenarioVisualizacion() === 'PIE_6535').then((data) => {
         setTodasCargas(data.todasCargas);
         setDocentes(data.docentes);
       });
@@ -220,7 +222,8 @@ export default function AsignacionCargaPage() {
   const maxNoLectivasDecimal = conversionData ? parseCronoToDecimal(conversionData.noLectivasCronologicas) : (baseAsignable * 0.35);
   const maxNoLectivasStr = conversionData ? conversionData.noLectivasCronologicas : `${Math.floor(baseAsignable*0.35)}:00`;
 
-  const horasPieCrono = modoPie6535 ? cargasVivas.filter(esCargaHorasPie).reduce((sum, c) => sum + c.horas, 0) : 0;
+  const horasPieVisual = mostrarPieEnLectivas ? cargasVivas.filter(esCargaHorasPie).reduce((sum, c) => sum + c.horas, 0) : 0;
+  const horasPieCrono = modoPie6535 ? horasPieVisual : 0;
   const lectivasPedConPieExacto = horasLectivasAsignadas + (horasPieCrono * 60) / 45;
   const convSoloAula = lookupTablaConversionExacta(tablaConversion, horasLectivasAsignadas);
   const convConPie = lookupTablaConversionExacta(tablaConversion, lectivasPedConPieExacto);
@@ -459,6 +462,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
         actividadesExt,
         tablaConversion,
         modoPie6535,
+        escenario,
       },
       `Certificado - ${docenteSeleccionadoObj.apellidos}`
     );
@@ -705,6 +709,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
                     actividadesExt,
                     tablaConversion,
                     modoPie6535,
+                    escenario,
                   },
                   `Formularios Carga Horaria - ${estConfig?.esedDescripcion || 'Establecimiento'}`
                 )
@@ -800,10 +805,10 @@ Por favor, completa las horas de planificación antes de guardar.`);
                   </div>
                   
                   <div className="bg-[#f8fafc] border border-gray-200 rounded text-[9px] text-gray-600 flex-1 w-full flex flex-col">
-                    <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HA{horasPieCrono > 0 ? ' (+PIE)' : ''}:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal((horasLectivasAsignadas * 45 / 60) + horasPieCrono)}</span></div>
+                    <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HA{horasPieVisual > 0 ? ' (+PIE)' : ''}:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal((horasLectivasAsignadas * 45 / 60) + horasPieVisual)}</span></div>
                     <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>Recreo:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(recreoDecimal)}</span></div>
                     {horasNoLectivasAsignadas > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HNL:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasNoLectivasAsignadas)}</span></div>}
-                    {(horasExtraAsignadas - horasPieCrono) > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HE:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasExtraAsignadas - horasPieCrono)}</span></div>}
+                    {(horasExtraAsignadas - horasPieVisual) > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>HE:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(horasExtraAsignadas - horasPieVisual)}</span></div>}
                     {colacion > 0 && <div className="flex justify-between border-b border-gray-100 p-1.5 px-2"><span>Colación:</span> <span className="font-semibold text-gray-800">{formatCronoDecimal(colacion)}</span></div>}
                     <div className="flex justify-between p-1.5 px-2 bg-gray-50 text-[#016098] font-bold rounded-b">
                       <span>TOTAL EXACTO:</span>
@@ -1315,7 +1320,7 @@ Por favor, completa las horas de planificación antes de guardar.`);
                   {cargas.map((carga, index) => {
                     if (carga.eliminada) return null;
                     const esHorasPie =
-                      modoPie6535 &&
+                      mostrarPieEnLectivas &&
                       carga.tipoCarga === 'EXTRACURRICULAR' &&
                       (carga.actividadExtracurricularId === 9 ||
                         String(carga.nombre || '').toUpperCase().startsWith('HORAS PIE'));

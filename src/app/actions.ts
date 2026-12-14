@@ -4,7 +4,7 @@ import * as jose from 'jose';
 import { cookies } from 'next/headers';
 import { PrismaClient } from '@prisma/client';
 import { lookupTablaConversionExacta } from '@/lib/conversion6535';
-import { DEFAULT_PASSWORD, evaluatePasswordStrength } from '@/lib/passwordPolicy';
+import { generateRandomInitialPassword, evaluatePasswordStrength } from '@/lib/passwordPolicy';
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -1777,9 +1777,9 @@ export async function getUsuarios() {
 }
 
 export async function createUsuario(data: any) {
-  const rawPass = (data.password && String(data.password).trim()) || DEFAULT_PASSWORD;
+  const rawPass = (data.password && String(data.password).trim()) || generateRandomInitialPassword();
   const hashedPassword = await bcrypt.hash(rawPass, 10);
-  return await prisma.usuario.create({
+  const created = await prisma.usuario.create({
     data: {
       email: data.email,
       nombre: data.nombre,
@@ -1789,6 +1789,7 @@ export async function createUsuario(data: any) {
       debeCambiarPassword: true
     }
   });
+  return { ...created, tempPassword: rawPass };
 }
 
 export async function updateUsuario(id: number, data: any) {
@@ -1909,11 +1910,13 @@ export async function getCargaDocenteUnico(docenteId: number, establecimientoId:
 
 
 export async function resetPassword(id: number) {
-  const hash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
-  return await prisma.usuario.update({
+  const tempPassword = generateRandomInitialPassword();
+  const hash = await bcrypt.hash(tempPassword, 10);
+  await prisma.usuario.update({
     where: { id },
     data: { password: hash, debeCambiarPassword: true }
   });
+  return { tempPassword };
 }
 
 export async function changePassword(id: number, newPass: string) {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { loginUsuario, changePassword } from '../actions';
 import { useRouter } from 'next/navigation';
 import { APP_VERSION, GIT_COMMIT } from '@/lib/version';
-import { DEFAULT_PASSWORD, evaluatePasswordStrength } from '@/lib/passwordPolicy';
+import { LEGACY_DEFAULT_PASSWORD, evaluatePasswordStrength } from '@/lib/passwordPolicy';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -35,7 +35,7 @@ export default function Login() {
     try {
       const user = await loginUsuario(username, password);
       if (user) {
-        if (user.debeCambiarPassword || password === DEFAULT_PASSWORD) {
+        if (user.debeCambiarPassword || password === LEGACY_DEFAULT_PASSWORD) {
           setLoggedUser(user);
           setShowChangePass(true);
         } else {

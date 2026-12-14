@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { getUsuarios, createUsuario, updateUsuario, deleteUsuario, getEstablecimientosConTipos, resetPassword } from '../../actions';
-import { DEFAULT_PASSWORD } from '@/lib/passwordPolicy';
+import { generateRandomInitialPassword } from '@/lib/passwordPolicy';
 
 export default function UsuariosPage() {
   const [usuarios, setUsuarios] = useState<any[]>([]);
@@ -11,12 +11,14 @@ export default function UsuariosPage() {
   const [form, setForm] = useState({
     nombre: '',
     email: '',
-    password: DEFAULT_PASSWORD,
+    password: '',
     rol: 'DIRECTOR',
     establecimientoId: ''
   });
+  const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
+    setForm((prev) => ({ ...prev, password: prev.password || generateRandomInitialPassword() }));
     loadData();
   }, []);
 
@@ -41,11 +43,18 @@ export default function UsuariosPage() {
     if (editUser) {
       await updateUsuario(editUser.id, data);
     } else {
-      await createUsuario(data);
+      const created: any = await createUsuario(data);
+      const claveInicial = created?.tempPassword || form.password;
+      try {
+        await navigator.clipboard.writeText(claveInicial);
+        alert(`Usuario creado correctamente.\n\nContraseña inicial aleatoria (ya copiada al portapapeles):\n${claveInicial}\n\nAl ingresar por primera vez deberá cambiarla.`);
+      } catch {
+        alert(`Usuario creado correctamente.\n\nContraseña inicial aleatoria:\n${claveInicial}\n\nAl ingresar por primera vez deberá cambiarla.`);
+      }
     }
     
     setEditUser(null);
-    setForm({ nombre: '', email: '', password: DEFAULT_PASSWORD, rol: 'DIRECTOR', establecimientoId: '' });
+    setForm({ nombre: '', email: '', password: generateRandomInitialPassword(), rol: 'DIRECTOR', establecimientoId: '' });
     loadData();
   };
 
@@ -68,9 +77,15 @@ export default function UsuariosPage() {
   };
 
   const handleResetPassword = async (id: number) => {
-    if(confirm('¿Está seguro de resetear la contraseña a "Cmds2027"? El usuario deberá cambiarla al ingresar.')) {
-      await resetPassword(id);
-      alert('Contraseña reseteada correctamente.');
+    if(confirm('¿Está seguro de generar una nueva contraseña aleatoria temporal? El usuario deberá cambiarla al ingresar.')) {
+      const res: any = await resetPassword(id);
+      const clave = res?.tempPassword || '';
+      try {
+        if (clave) await navigator.clipboard.writeText(clave);
+        alert(`Contraseña reseteada correctamente.\n\nNueva clave temporal (ya copiada al portapapeles):\n${clave}\n\nEl usuario deberá cambiarla al próximo ingreso.`);
+      } catch {
+        alert(`Contraseña reseteada correctamente.\n\nNueva clave temporal:\n${clave}\n\nEl usuario deberá cambiarla al próximo ingreso.`);
+      }
     }
   };
 
@@ -106,19 +121,46 @@ export default function UsuariosPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {editUser ? 'Nueva Contraseña (opcional)' : 'Contraseña Inicial (por defecto)'}
+                  {editUser ? 'Nueva Contraseña (opcional)' : 'Contraseña Inicial Aleatoria'}
                 </label>
-                <input 
-                  type="text" 
-                  className="w-full border border-gray-300 rounded p-2 text-sm focus:border-[#016098] focus:ring-1 focus:ring-[#016098]"
-                  placeholder={editUser ? 'Dejar vacío para mantener la clave actual' : DEFAULT_PASSWORD}
-                  value={form.password}
-                  onChange={e => setForm({...form, password: e.target.value})}
-                />
+                <div className="flex gap-1.5">
+                  <input 
+                    type="text" 
+                    className="flex-1 border border-gray-300 rounded p-2 text-sm font-mono focus:border-[#016098] focus:ring-1 focus:ring-[#016098]"
+                    placeholder={editUser ? 'Dejar vacío para mantener la clave actual' : 'Clave aleatoria'}
+                    value={form.password}
+                    onChange={e => setForm({...form, password: e.target.value})}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm({ ...form, password: generateRandomInitialPassword() });
+                      setCopiado(false);
+                    }}
+                    className="px-2.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded text-xs font-semibold border border-gray-300"
+                    title="Generar nueva contraseña aleatoria"
+                  >
+                    🎲
+                  </button>
+                  {form.password && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(form.password);
+                        setCopiado(true);
+                        setTimeout(() => setCopiado(false), 1800);
+                      }}
+                      className="px-2.5 py-2 bg-blue-50 hover:bg-blue-100 text-[#016098] rounded text-xs font-semibold border border-blue-200"
+                      title="Copiar contraseña"
+                    >
+                      {copiado ? '✓' : '📋'}
+                    </button>
+                  )}
+                </div>
                 <p className="text-[11px] text-gray-500 mt-1">
                   {editUser
-                    ? 'Si ingresas una nueva clave, el usuario deberá cambiarla al próximo ingreso.'
-                    : `Al iniciar sesión por primera vez, el sistema exigirá cambiar "${DEFAULT_PASSWORD}" por una contraseña segura.`}
+                    ? 'Si ingresas o generas una nueva clave, el usuario deberá cambiarla al próximo ingreso.'
+                    : 'Se genera automáticamente una clave aleatoria. Al ingresar por primera vez, el sistema exigirá cambiarla por una contraseña segura.'}
                 </p>
               </div>
               <div>
@@ -159,7 +201,7 @@ export default function UsuariosPage() {
                 </button>
                 {editUser && (
                   <button 
-                    onClick={() => { setEditUser(null); setForm({ nombre: '', email: '', password: DEFAULT_PASSWORD, rol: 'DIRECTOR', establecimientoId: '' }); }}
+                    onClick={() => { setEditUser(null); setForm({ nombre: '', email: '', password: generateRandomInitialPassword(), rol: 'DIRECTOR', establecimientoId: '' }); }}
                     className="flex-1 bg-gray-200 text-gray-800 py-2 rounded text-sm font-semibold hover:bg-gray-300 transition-colors"
                   >
                     Cancelar

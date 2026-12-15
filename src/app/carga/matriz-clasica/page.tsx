@@ -20,7 +20,7 @@ export default function SabanaClasicaPage() {
   const [catExt, setCatExt] = useState<any[]>([]);
   const [config, setConfig] = useState<any>(null);
   const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
-  const [mostrarCursos, setMostrarCursos] = useState<boolean>(true);
+  const [mostrarCursos, setMostrarCursos] = useState<boolean>(false);
   const mostrarPieEnLectivas = escenario === 'PIE_NO_6535' || escenario === 'PIE_6535';
   const imputarPie6535 = escenario === 'PIE_6535';
 
@@ -382,16 +382,28 @@ export default function SabanaClasicaPage() {
           <h1 className="text-xl font-bold text-[#016098]">Sábana Clásica de Carga (Global)</h1>
           <p className="text-sm text-gray-500">Matriz en horas cronológicas y pedagógicas según corresponda.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="inline-flex items-center gap-2 bg-white border border-gray-300 px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 cursor-pointer select-none shadow-sm hover:bg-gray-50">
-            <input
-              type="checkbox"
-              className="rounded border-gray-300 text-[#016098] focus:ring-[#016098]"
-              checked={mostrarCursos}
-              onChange={(e) => setMostrarCursos(e.target.checked)}
-            />
-            Mostrar Cursos Asignados
-          </label>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={mostrarCursos}
+            onClick={() => setMostrarCursos(prev => !prev)}
+            className="inline-flex items-center gap-2.5 bg-white border border-gray-300 px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 cursor-pointer select-none shadow-sm hover:bg-gray-50 transition-colors"
+            title="Activar o desactivar la columna de Cursos Asignados en la tabla y exportación Excel"
+          >
+            <span
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                mostrarCursos ? 'bg-[#016098]' : 'bg-gray-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform duration-200 ${
+                  mostrarCursos ? 'translate-x-4.5' : 'translate-x-1'
+                }`}
+              />
+            </span>
+            <span>{mostrarCursos ? 'Con detalle de cursos' : 'Ver detalle de cursos'}</span>
+          </button>
           <button 
             onClick={exportarExcel}
             className="bg-[#107c41] hover:bg-[#0c5c30] text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors"

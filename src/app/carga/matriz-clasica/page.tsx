@@ -20,8 +20,35 @@ export default function SabanaClasicaPage() {
   const [catExt, setCatExt] = useState<any[]>([]);
   const [config, setConfig] = useState<any>(null);
   const [escenario, setEscenarioState] = useState<EscenarioVisualizacion>('ESTANDAR');
+  const [mostrarCursos, setMostrarCursos] = useState<boolean>(true);
   const mostrarPieEnLectivas = escenario === 'PIE_NO_6535' || escenario === 'PIE_6535';
   const imputarPie6535 = escenario === 'PIE_6535';
+
+  const formatCursoCorto = (gradoDesc?: string, letra?: string | null) => {
+    const raw = (gradoDesc || '').trim();
+    const upper = raw.toUpperCase();
+    let base = raw;
+    if (upper.includes('PRE-K') || upper.includes('PREK') || upper.includes('NT1')) {
+      base = 'PK';
+    } else if (upper.includes('KINDER') || upper.includes('KÍNDER') || upper.includes('NT2')) {
+      base = 'K';
+    } else {
+      const m = raw.match(/(\d+)/);
+      if (m) {
+        const num = m[1];
+        if (upper.includes('MEDIA') || upper.includes('MEDIO')) base = `${num}°M`;
+        else if (upper.includes('BAS') || upper.includes('BÁS')) base = `${num}°B`;
+        else base = `${num}°`;
+      }
+    }
+    const l = (letra || '').trim().toUpperCase();
+    return l ? `${base} ${l}` : base;
+  };
+
+  const formatHorasCorto = (h: number) => {
+    const rounded = Math.round(h * 100) / 100;
+    return `${rounded}h`;
+  };
 
   useEffect(() => {
     const estId = Number(localStorage.getItem('selectedEstablecimientoId')) || 2;
@@ -53,6 +80,11 @@ export default function SabanaClasicaPage() {
       asignaturasJec: {},
       _combinadosBase: {},
       _combinadosJec: {},
+      _detalleBase: {},
+      _detalleJec: {},
+      tooltipBase: {},
+      tooltipJec: {},
+      resumenCursos: [],
       anls: {},
       extras: {},
       totalAnlCrono: 0,
@@ -78,6 +110,10 @@ export default function SabanaClasicaPage() {
       if (isJec) asignaturasJecSet.add(asigKey);
       else asignaturasBaseSet.add(asigKey);
 
+      const cursoEtiqueta = formatCursoCorto(c.grado?.grteDescrip, c.letraCurso);
+      const targetDetalle = isJec ? d._detalleJec : d._detalleBase;
+      if (!targetDetalle[asigKey]) targetDetalle[asigKey] = { normales: [], combinados: {} };
+
       if (c.esCombinado && c.grupoCombinado) {
         const g = c.grupoCombinado.toUpperCase().trim();
         const combKey = `${asigKey}|${g}`;
@@ -89,9 +125,24 @@ export default function SabanaClasicaPage() {
           if (!d._combinadosBase[combKey]) d._combinadosBase[combKey] = [];
           d._combinadosBase[combKey].push(c.horasAllocadas);
         }
+        if (!targetDetalle[asigKey].combinados[g]) {
+          targetDetalle[asigKey].combinados[g] = { cursos: [], maxHoras: 0 };
+        }
+        if (cursoEtiqueta && !targetDetalle[asigKey].combinados[g].cursos.includes(cursoEtiqueta)) {
+          targetDetalle[asigKey].combinados[g].cursos.push(cursoEtiqueta);
+        }
+        targetDetalle[asigKey].combinados[g].maxHoras = Math.max(
+          targetDetalle[asigKey].combinados[g].maxHoras,
+          c.horasAllocadas
+        );
       } else {
         if (isJec) d.asignaturasJec[asigKey] = (d.asignaturasJec[asigKey] || 0) + c.horasAllocadas;
         else d.asignaturasBase[asigKey] = (d.asignaturasBase[asigKey] || 0) + c.horasAllocadas;
+        const desdobleTag = c.esDesdoble && c.grupoDesdoble ? ` [G${c.grupoDesdoble}]` : '';
+        targetDetalle[asigKey].normales.push({
+          curso: `${cursoEtiqueta}${desdobleTag}`.trim(),
+          horas: c.horasAllocadas
+        });
       }
     } else if (c.tipoCarga === 'NO_LECTIVA') {
       const anlDesc = c.actividadNoLectiva?.descripcion || 'No Lectiva';
@@ -114,7 +165,31 @@ export default function SabanaClasicaPage() {
     }
   });
 
-  // Apply Math.max for combined classes
+  // Apply Math.max for combined classes and build course summaries + tooltips
+  const buildDetalleString = (entry: { normales: { curso: string; horas: number }[]; combinados: Record<string, { cursos: string[]; maxHoras: number }> }) => {
+    const partes: string[] = [];
+    // Agrupar normales con el mismo curso por si hay filas duplicadas
+    const byCurso = new Map<string, number>();
+    for (const item of entry.normales) {
+      const k = item.curso || 'S/C';
+      byCurso.set(k, (byCurso.get(k) || 0) + item.horas);
+    }
+    Array.from(byCurso.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }))
+      .forEach(([curso, hrs]) => {
+        partes.push(`${curso} (${formatHorasCorto(hrs)})`);
+      });
+
+    Object.entries(entry.combinados)
+      .sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }))
+      .forEach(([, grp]) => {
+        const cursosStr = [...grp.cursos].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })).join(', ');
+        partes.push(`${cursosStr} [Comb] (${formatHorasCorto(grp.maxHoras)})`);
+      });
+
+    return partes.join(', ');
+  };
+
   Object.values(docentesMap).forEach((d: any) => {
     for (const combKey in d._combinadosBase) {
       const asigKey = combKey.substring(0, combKey.lastIndexOf('|'));
@@ -124,6 +199,29 @@ export default function SabanaClasicaPage() {
       const asigKey = combKey.substring(0, combKey.lastIndexOf('|'));
       d.asignaturasJec[asigKey] = (d.asignaturasJec[asigKey] || 0) + Math.max(...d._combinadosJec[combKey]);
     }
+
+    const resumen: { asignatura: string; detalle: string; esJec: boolean }[] = [];
+    Object.keys(d._detalleBase)
+      .sort((a, b) => (a.split('|')[1] || '').localeCompare(b.split('|')[1] || '', 'es'))
+      .forEach((asigKey) => {
+        const desc = asigKey.split('|')[1] || '';
+        const det = buildDetalleString(d._detalleBase[asigKey]);
+        if (det) {
+          d.tooltipBase[asigKey] = `${desc}: ${det}`;
+          resumen.push({ asignatura: desc, detalle: det, esJec: false });
+        }
+      });
+    Object.keys(d._detalleJec)
+      .sort((a, b) => (a.split('|')[1] || '').localeCompare(b.split('|')[1] || '', 'es'))
+      .forEach((asigKey) => {
+        const desc = asigKey.split('|')[1] || '';
+        const det = buildDetalleString(d._detalleJec[asigKey]);
+        if (det) {
+          d.tooltipJec[asigKey] = `${desc} (JEC): ${det}`;
+          resumen.push({ asignatura: desc, detalle: det, esJec: true });
+        }
+      });
+    d.resumenCursos = resumen;
   });
 
   const colsBase = Array.from(asignaturasBaseSet).map(x => ({ key: x, desc: x.split('|')[1] })).sort((a,b) => String(a.desc || "").localeCompare(String(b.desc || "")));
@@ -284,10 +382,19 @@ export default function SabanaClasicaPage() {
           <h1 className="text-xl font-bold text-[#016098]">Sábana Clásica de Carga (Global)</h1>
           <p className="text-sm text-gray-500">Matriz en horas cronológicas y pedagógicas según corresponda.</p>
         </div>
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
+          <label className="inline-flex items-center gap-2 bg-white border border-gray-300 px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 cursor-pointer select-none shadow-sm hover:bg-gray-50">
+            <input
+              type="checkbox"
+              className="rounded border-gray-300 text-[#016098] focus:ring-[#016098]"
+              checked={mostrarCursos}
+              onChange={(e) => setMostrarCursos(e.target.checked)}
+            />
+            Mostrar Cursos Asignados
+          </label>
           <button 
             onClick={exportarExcel}
-            className="bg-[#107c41] hover:bg-[#0c5c30] text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors mr-2"
+            className="bg-[#107c41] hover:bg-[#0c5c30] text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors"
           >
             Exportar Excel
           </button>
@@ -324,7 +431,7 @@ export default function SabanaClasicaPage() {
                 </th>
               )}
 
-              <th colSpan={3} className="bg-gray-300 border border-[#cbd5e1]"></th>
+              <th colSpan={mostrarCursos ? 4 : 3} className="bg-gray-300 border border-[#cbd5e1]"></th>
             </tr>
             <tr>
               <th className="px-4 py-2 border border-[#cbd5e1] bg-[#e2e8f0] sticky left-0 z-30" rowSpan={2}>Docente</th>
@@ -351,6 +458,9 @@ export default function SabanaClasicaPage() {
 
               <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-gray-300 font-bold" rowSpan={2}>TOTAL ASIGNADO<br/>(Crono)</th>
               <th className="px-2 py-1 border border-[#cbd5e1] text-center bg-gray-300 border-r-2 border-r-slate-400" rowSpan={2}>BALANCE<br/>(Faltan/Sobran)</th>
+              {mostrarCursos && (
+                <th className="px-4 py-1 border border-[#cbd5e1] text-left bg-blue-50 text-[#016098] min-w-[260px]" rowSpan={2}>CURSOS ASIGNADOS</th>
+              )}
               <th className="px-4 py-1 border border-[#cbd5e1] text-left bg-gray-100" rowSpan={2}>OBSERVACIONES</th>
             </tr>
             <tr>
@@ -397,10 +507,26 @@ export default function SabanaClasicaPage() {
                 <td className="px-2 py-2 text-center font-bold sticky left-[250px] bg-white z-10 border-r">{doc.contratoHoras}</td>
                 <td className="px-2 py-2 text-center text-gray-500 sticky left-[320px] bg-white z-10 border-r bg-gray-50">{doc.colacion}</td>
                 
-                {colsBase.map(c => <td key={c.key} className="px-1 py-2 text-center border-r text-[#016098] font-medium">{doc.asignaturasBase[c.key] ? Math.round(doc.asignaturasBase[c.key]) : '-'}</td>)}
+                {colsBase.map(c => (
+                  <td
+                    key={c.key}
+                    title={doc.tooltipBase?.[c.key] || undefined}
+                    className={`px-1 py-2 text-center border-r text-[#016098] font-medium ${doc.tooltipBase?.[c.key] ? 'cursor-help hover:bg-blue-50' : ''}`}
+                  >
+                    {doc.asignaturasBase[c.key] ? Math.round(doc.asignaturasBase[c.key]) : '-'}
+                  </td>
+                ))}
                 {colsBase.length > 0 && <td className="px-2 py-2 text-center font-bold bg-white text-blue-700 border-r">{sumBase ? Math.round(sumBase) : '-'}</td>}
 
-                {colsJec.map(c => <td key={c.key} className="px-1 py-2 text-center border-r text-[#166534] font-medium">{doc.asignaturasJec[c.key] ? Math.round(doc.asignaturasJec[c.key]) : '-'}</td>)}
+                {colsJec.map(c => (
+                  <td
+                    key={c.key}
+                    title={doc.tooltipJec?.[c.key] || undefined}
+                    className={`px-1 py-2 text-center border-r text-[#166534] font-medium ${doc.tooltipJec?.[c.key] ? 'cursor-help hover:bg-emerald-50' : ''}`}
+                  >
+                    {doc.asignaturasJec[c.key] ? Math.round(doc.asignaturasJec[c.key]) : '-'}
+                  </td>
+                ))}
                 {colsJec.length > 0 && <td className="px-2 py-2 text-center font-bold bg-emerald-100 text-emerald-800 border-r">{sumJec ? Math.round(sumJec) : '-'}</td>}
                 {(colsBase.length > 0 || colsJec.length > 0) && <td className="px-2 py-2 text-center font-bold bg-teal-50 text-teal-800 border-r">{totalAulaPed ? Math.round(totalAulaPed) : '-'}</td>}
                 {mostrarPieEnLectivas && (colsBase.length > 0 || colsJec.length > 0) && <td className="px-2 py-2 text-center font-bold bg-sky-50 text-sky-900 border-r">{doc.horasPieCrono ? Math.round(doc.horasPieCrono) : '-'}</td>}
@@ -419,6 +545,24 @@ export default function SabanaClasicaPage() {
                 <td className={`px-2 py-2 text-center font-bold border-r-2 border-[#cbd5e1] ${balance === 0 ? 'text-green-600' : balance > 0 ? 'text-orange-500' : 'text-red-600'}`}>
                   {balance === 0 ? 'OK' : balance > 0 ? `Faltan ${Math.round(balance)}` : `Sobran ${Math.abs(balance)}`}
                 </td>
+                {mostrarCursos && (
+                  <td className="px-3 py-2 text-left text-[11px] text-gray-700 min-w-[260px] max-w-[420px] break-words whitespace-normal border-r border-[#cbd5e1] align-top">
+                    {doc.resumenCursos && doc.resumenCursos.length > 0 ? (
+                      <div className="space-y-0.5 leading-snug">
+                        {doc.resumenCursos.map((rc: any, idx: number) => (
+                          <div key={idx}>
+                            <span className={`font-semibold ${rc.esJec ? 'text-emerald-800' : 'text-[#016098]'}`}>
+                              {rc.asignatura}:
+                            </span>{' '}
+                            <span>{rc.detalle}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-gray-400">-</span>
+                    )}
+                  </td>
+                )}
                 <td className="px-4 py-2 text-left text-[11px] text-gray-700 max-w-[200px] break-words whitespace-normal border-r border-[#cbd5e1]">
                   {doc.establecimientos?.[0]?.observacionCarga || ''}
                 </td>
@@ -506,6 +650,9 @@ export default function SabanaClasicaPage() {
                   {totalAsignadoCronoCol}
                 </td>
                 <td className="px-2 py-3 text-center border-r-2 border-[#cbd5e1] bg-[#e2e8f0]"></td>
+                {mostrarCursos && (
+                  <td className="px-3 py-3 bg-[#e2e8f0] border-r border-[#cbd5e1]"></td>
+                )}
                 <td className="px-4 py-3 bg-[#e2e8f0] border-r border-[#cbd5e1]"></td>
               </tr>
             </tfoot>

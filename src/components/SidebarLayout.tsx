@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { logoutUsuario, getEstablecimientos, changeOwnPassword } from '../app/actions';
+import { logoutUsuario, getEstablecimientos, changeOwnPassword, getCurrentUserFromSession } from '../app/actions';
 import { usePathname } from 'next/navigation';
 import { APP_VERSION, GIT_COMMIT } from '@/lib/version';
 import { evaluatePasswordStrength } from '@/lib/passwordPolicy';
@@ -40,41 +40,57 @@ export default function SidebarLayout({
   const [cpSaving, setCpSaving] = useState<boolean>(false);
 
   useEffect(() => {
+    if (pathname === '/login') return;
+
+    const hydrateFromUser = (u: any) => {
+      setUserData({
+        nombre: u.nombre || u.username || u.email,
+        rol: u.rol,
+        establecimientoId: u.establecimientoId,
+        establecimientoNombre: u.establecimientoNombre
+      });
+      if (u.establecimientoBloqueado) {
+        setEstBloqueado(true);
+      }
+
+      const saved = localStorage.getItem('selectedEstablecimientoId');
+      if (saved) setSelectedRbd(saved);
+      setEscenarioState(getEscenarioVisualizacion());
+
+      getEstablecimientos().then((ests) => {
+        setEstablecimientos(ests);
+        const targetId = (u.rol === 'ADMIN' || u.rol === 'SLEP') ? Number(saved) : u.establecimientoId;
+        if (targetId) {
+          const found = ests.find((e: any) => e.esedSec === targetId);
+          if (found) {
+            setEstBloqueado(!!found.bloqueado);
+          }
+        }
+      });
+    };
+
     const userStr = localStorage.getItem('user');
-    let rol = '';
-    let userEstId: number | undefined;
     if (userStr) {
       try {
         const u = JSON.parse(userStr);
-        setUserData({
-          nombre: u.nombre || u.username,
-          rol: u.rol,
-          establecimientoId: u.establecimientoId,
-          establecimientoNombre: u.establecimientoNombre
-        });
-        rol = u.rol;
-        userEstId = u.establecimientoId;
-        if (u.establecimientoBloqueado) {
-          setEstBloqueado(true);
+        if (u && (u.nombre || u.email || u.rol)) {
+          hydrateFromUser(u);
+          return;
         }
       } catch (e) {}
     }
 
-    const saved = localStorage.getItem('selectedEstablecimientoId');
-    if (saved) setSelectedRbd(saved);
-    setEscenarioState(getEscenarioVisualizacion());
-
-    getEstablecimientos().then((ests) => {
-      setEstablecimientos(ests);
-      const targetId = (rol === 'ADMIN' || rol === 'SLEP') ? Number(saved) : userEstId;
-      if (targetId) {
-        const found = ests.find((e: any) => e.esedSec === targetId);
-        if (found) {
-          setEstBloqueado(!!found.bloqueado);
+    // Si localStorage está vacío o desincronizado, recuperar sesión real desde la cookie JWT
+    getCurrentUserFromSession().then((sessionUser) => {
+      if (sessionUser) {
+        localStorage.setItem('user', JSON.stringify(sessionUser));
+        if (sessionUser.establecimientoId && !localStorage.getItem('selectedEstablecimientoId')) {
+          localStorage.setItem('selectedEstablecimientoId', sessionUser.establecimientoId.toString());
         }
+        hydrateFromUser(sessionUser);
       }
     });
-  }, []);
+  }, [pathname]);
 
   const handleSelectEstablecimiento = (id: string) => {
     setSelectedRbd(id);
@@ -83,6 +99,9 @@ export default function SidebarLayout({
   };
 
   const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  if (pathname === '/login') {
+    return <>{children}</>;
+  }
   const isAdmin = userData.rol === 'ADMIN';
   const isSlep = userData.rol === 'SLEP';
   const canSwitchEst = isAdmin || isSlep;

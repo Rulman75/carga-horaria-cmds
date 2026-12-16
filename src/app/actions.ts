@@ -1974,6 +1974,34 @@ export async function logoutUsuario() {
   cookieStore.delete('token');
 }
 
+export async function getCurrentUserFromSession() {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get('token')?.value;
+    if (!token) return null;
+
+    const secret = new TextEncoder().encode(process.env.JWT_SECRET || 'cmds2026_super_secret_key');
+    const { payload } = await jose.jwtVerify(token, secret);
+    const userId = Number(payload.id);
+    if (!userId) return null;
+
+    const user = await prisma.usuario.findUnique({
+      where: { id: userId },
+      include: { establecimiento: true }
+    });
+    if (!user) return null;
+
+    const { password, establecimiento, ...safeUser } = user;
+    return {
+      ...safeUser,
+      establecimientoNombre: establecimiento?.esedDescripcion || null,
+      establecimientoBloqueado: establecimiento?.bloqueado || false
+    };
+  } catch {
+    return null;
+  }
+}
+
 
 export async function getCursosLetra(establecimientoId: number) {
   return await prisma.establecimientoCursoLetra.findMany({

@@ -83,10 +83,10 @@ npx prisma generate
 npx prisma db push --skip-generate
 NODE_OPTIONS="--max-old-space-size=2048" npm run build
 
-# 5. Iniciar o reiniciar proceso en PM2 (ejecutando Next directo para que PM2 muestre la versión de package.json)
+# 5. Iniciar o reiniciar proceso en PM2 (usando server.js en raíz para que PM2 muestre la versión de package.json)
 echo "[5/6] Configurando proceso '$PM2_NAME' en PM2 (Puerto $PORT)..."
 pm2 delete "$PM2_NAME" > /dev/null 2>&1 || true
-pm2 start ./node_modules/next/dist/bin/next --name "$PM2_NAME" --cwd "$APP_DIR" -- start -p "$PORT" -H 127.0.0.1
+PORT="$PORT" HOSTNAME="127.0.0.1" pm2 start server.js --name "$PM2_NAME" --cwd "$APP_DIR"
 pm2 save
 
 # 6. Configurar VirtualHost Nginx (solo si aún no existe, para no pisar configuración SSL de Certbot)

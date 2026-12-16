@@ -18,7 +18,7 @@ PM2_NAME="carga-horaria-cmds"
 PORT="3009"
 DOMAIN_NAME="cargahoraria.cmds.cl"
 
-PG_CENTRAL_HOST="192.168.30.47"
+PG_CENTRAL_HOST="192.168.1.48"
 PG_CENTRAL_PORT="5432"
 PG_CENTRAL_USER="carga_horaria_user"
 PG_CENTRAL_PASS="${PG_PASS:-}"
@@ -65,7 +65,7 @@ if [ ! -f "$APP_DIR/.env" ]; then
   RANDOM_JWT_SECRET=$(openssl rand -hex 32 2>/dev/null || node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
 
   cat <<EOF > "$APP_DIR/.env"
-DATABASE_URL="postgresql://${PG_CENTRAL_USER}:${ENCODED_PASS}@${PG_CENTRAL_HOST}:${PG_CENTRAL_PORT}/${PG_CENTRAL_DB}?schema=public"
+DATABASE_URL="postgresql://${PG_CENTRAL_USER}:${ENCODED_PASS}@${PG_CENTRAL_HOST}:${PG_CENTRAL_PORT}/${PG_CENTRAL_DB}?schema=public&sslmode=require&sslaccept=accept_invalid_certs&connection_limit=15&pool_timeout=20"
 JWT_SECRET="${RANDOM_JWT_SECRET}"
 NODE_ENV="production"
 EOF
